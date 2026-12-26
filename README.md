@@ -11,7 +11,7 @@ A read-only dashboard to check the market before entering a trade. Bybit USDT pe
 **Anywhere (laptop can be off): GitHub Pages**
 1. Upload all files to this repository.
 2. Repository Settings > Pages > Source: Deploy from a branch > `main`, folder `/ (root)` > Save.
-3. After a minute or two open `https://mahlikakopiofficial-stack.github.io/monitoring/` on your phone, then "Add to Home screen".
+3. After a minute or two open `https://mahlikakopiofficial-stack.github.io/Monitoring/` on your phone, then "Add to Home screen".
 
 A Pages site is public: anyone with the link can see the dashboard (it holds no keys or account data). A private repository needs a paid GitHub plan for Pages.
 
