@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bybit Monitor</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <input id="symbol" list="symbols" value="BTCUSDT" spellcheck="false" aria-label="Symbol">
+  <datalist id="symbols"><option>BTCUSDT<option>ETHUSDT<option>SOLUSDT<option>BNBUSDT</datalist>
+  <div id="tfs"></div>
+  <a id="trade" target="_blank" rel="noopener">Trade on Bybit ↗</a>
+  <div class="stat"><span>Price</span><b id="price">–</b></div>
+  <div class="stat"><span>24h</span><b id="chg">–</b></div>
+  <div class="stat"><span>Funding</span><b id="fund">–</b></div>
+  <div class="stat"><span>Open interest</span><b id="oi">–</b></div>
+  <div class="stat"><span>Feed</span><b id="status">connecting…</b></div>
+</header>
+<div id="error" hidden></div>
+
+<section id="checks"></section>
+
+<main>
+  <div class="card wide">
+    <h2>Price, VWAP and volume profile <small id="chartNote"></small></h2>
+    <div class="tools"><button id="zoomIn">Zoom in +</button><button id="zoomOut">Zoom out −</button></div>
+    <canvas id="chart" height="420"></canvas>
+  </div>
+  <div class="card">
+    <h2>All timeframes <small>click a row to open it</small></h2>
+    <table><thead><tr><th>TF</th><th>vs VWAP</th><th>EMA 20/50</th><th>vs POC</th></tr></thead><tbody id="mtf"></tbody></table>
+  </div>
+
+  <div class="card wide">
+    <h2>Order book heatmap + trade bubbles <small>builds from when you open the page</small></h2>
+    <div class="tools">
+      <label>Zoom <select id="range"><option value="0.001">±0.1%</option><option value="0.0025" selected>±0.25%</option><option value="0.005">±0.5%</option><option value="0.01">±1%</option><option value="0.02">±2%</option></select></label>
+      <label>Bubbles from <select id="minTrade"><option value="10000">$10k</option><option value="50000" selected>$50k</option><option value="100000">$100k</option><option value="500000">$500k</option></select></label>
+      <span class="key"><i class="buy"></i>market buy <i class="sell"></i>market sell</span>
+    </div>
+    <canvas id="heat" height="380"></canvas>
+  </div>
+  <div class="card">
+    <h2>Liquidity: order book walls <small id="depthNote"></small></h2>
+    <canvas id="depth" height="410"></canvas>
+  </div>
+
+  <div class="card wide">
+    <h2>Order flow: delta and CVD <small>builds live</small></h2>
+    <div class="tools">
+      <label>Bar <select id="bucket"><option value="5">5 sec</option><option value="15">15 sec</option><option value="60" selected>1 min</option><option value="300">5 min</option></select></label>
+      <span id="flowStats"></span>
+    </div>
+    <canvas id="flow" height="260"></canvas>
+  </div>
+  <div class="card">
+    <h2>Liquidation map <small>ESTIMATE</small></h2>
+    <canvas id="liqmap" height="290"></canvas>
+  </div>
+
+  <div class="card full">
+    <h2>Real liquidations <small>from Bybit, since you opened the page</small></h2>
+    <table><thead><tr><th>Time</th><th>Liquidated</th><th>Price</th><th>Value</th></tr></thead><tbody id="liqs"><tr><td colspan="4">None yet</td></tr></tbody></table>
+  </div>
+</main>
+<footer>Monitoring only. No API key, no orders. Not financial advice.</footer>
+<script src="calc.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,37 @@
+# Bybit Monitor
+
+A read-only dashboard to check the market before entering a trade. Bybit USDT perpetuals, public data, no API key.
+
+## Run on Windows
+1. Install Python 3 if you do not have it (python.org, tick "Add to PATH").
+2. Double-click `start.bat`. Your browser opens http://127.0.0.1:8765.
+3. Keep the black window open while you use it.
+
+## Use on your phone
+**Anywhere (laptop can be off): GitHub Pages**
+1. Upload all files to this repository.
+2. Repository Settings > Pages > Source: Deploy from a branch > `main`, folder `/ (root)` > Save.
+3. After a minute or two open `https://mahlikakopiofficial-stack.github.io/monitoring/` on your phone, then "Add to Home screen".
+
+A Pages site is public: anyone with the link can see the dashboard (it holds no keys or account data). A private repository needs a paid GitHub plan for Pages.
+
+**Same Wi-Fi as the laptop:** double-click `start-phone.bat`, allow Python through Windows Firewall for private networks only, and open the address it prints.
+
+History and order flow build only while the page is open and visible. To trade, tap **Trade on Bybit**; this monitor never places orders.
+
+## Panels
+| Panel | What it tells you | Limit |
+|---|---|---|
+| Top cards | Price vs VWAP, value area, market buy share, near book balance | Context, not signals |
+| Chart | Candles, VWAP with deviation bands, volume profile (POC, VAH, VAL) | Profile is estimated from candles |
+| All timeframes | 1m to 1M: price vs VWAP, EMA 20/50, price vs POC (120 candles) | Refreshes every minute; `*` = VWAP from partial history |
+| Heatmap + bubbles | Resting orders over the last 10 minutes and large market trades | Live only |
+| Order book walls | Biggest resting orders near price | Orders can be cancelled at any time |
+| Order flow | Delta and CVD | Live only, resets on reload, symbol or timeframe change |
+| Liquidation map | Where leveraged positions might be liquidated | **Estimate.** Assumes 10x/25x/50x/100x entries from the last 500 candles |
+| Real liquidations | Liquidations Bybit reports | Since you opened the page |
+
+VWAP anchor (UTC): daily up to 1h, weekly for 2h-12h, monthly for 1D, yearly for 1W and 1M.
+
+## Tests
+`node --test tests/calc.test.js`
