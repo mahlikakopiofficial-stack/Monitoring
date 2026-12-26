@@ -19,10 +19,11 @@ window.Pro = (() => {
   async function load() {
     const mine = generation, s = symbol, per = $('statTf').value;
     const part = async (path, fn) => { try { const r = await get(path); if (mine === generation) fn(r.list); } catch {} };
+    const perp = cat === 'linear';
     await Promise.all([
-      part(`open-interest?category=linear&symbol=${s}&intervalTime=${per}&limit=100`, l => stats.oi = l.map(x => ({ t: +x.timestamp, v: +x.openInterest })).reverse()),
-      part(`account-ratio?category=linear&symbol=${s}&period=${per}&limit=100`, l => stats.ratio = l.map(x => ({ t: +x.timestamp, v: +x.buyRatio * 100 })).reverse()),
-      part(`funding/history?category=linear&symbol=${s}&limit=60`, l => stats.funding = l.map(x => ({ t: +x.fundingRateTimestamp, v: +x.fundingRate * 100 })).reverse()),
+      perp && part(`open-interest?category=linear&symbol=${s}&intervalTime=${per}&limit=100`, l => stats.oi = l.map(x => ({ t: +x.timestamp, v: +x.openInterest })).reverse()),
+      perp && part(`account-ratio?category=linear&symbol=${s}&period=${per}&limit=100`, l => stats.ratio = l.map(x => ({ t: +x.timestamp, v: +x.buyRatio * 100 })).reverse()),
+      perp && part(`funding/history?category=linear&symbol=${s}&limit=60`, l => stats.funding = l.map(x => ({ t: +x.fundingRateTimestamp, v: +x.fundingRate * 100 })).reverse()),
       (async () => {
         try {
           const [d, w] = await Promise.all([klines(s, 'D'), klines(s, 'W')]);
@@ -134,13 +135,13 @@ window.Pro = (() => {
     } catch {}
   }
   function drawAlerts() {
-    $('alerts').innerHTML = alerts.map((a, i) => `<tr class="${a.hit ? 'hit' : ''}"><td>${a.s}</td><td>${a.above ? '≥' : '≤'} ${a.price}</td><td>${a.hit ? 'Triggered ' + clock(a.hit) : 'Watching'}</td><td><button data-i="${i}">Remove</button></td></tr>`).join('') || '<tr><td colspan="4">No alerts</td></tr>';
+    $('alerts').innerHTML = alerts.map((a, i) => `<tr class="${a.hit ? 'hit' : ''}"><td>${a.s}${a.c === 'spot' ? ' spot' : ''}</td><td>${a.above ? '≥' : '≤'} ${a.price}</td><td>${a.hit ? 'Triggered ' + clock(a.hit) : 'Watching'}</td><td><button data-i="${i}">Remove</button></td></tr>`).join('') || '<tr><td colspan="4">No alerts</td></tr>';
   }
   const priceOf = s => s === symbol && +ticker.lastPrice ? +ticker.lastPrice : +market.find(x => x.symbol === s)?.lastPrice;
   function checkAlerts() {
     let changed = false;
     for (const a of alerts) {
-      const p = priceOf(a.s);
+      const p = (a.c || 'linear') === cat && priceOf(a.s);
       if (a.hit || !p || (a.above ? p < a.price : p > a.price)) continue;
       a.hit = Date.now(); changed = true; beep(); navigator.vibrate?.(500);
       try { new Notification(`${a.s} reached ${a.price}`); } catch {}
@@ -150,7 +151,7 @@ window.Pro = (() => {
   function addAlert() {
     const price = +$('alertPrice').value, now = priceOf(symbol);
     if (!(price > 0) || !now) return;
-    alerts.push({ s: symbol, price, above: price >= now });
+    alerts.push({ s: symbol, c: cat, price, above: price >= now });
     store('alerts', JSON.stringify(alerts)); $('alertPrice').value = ''; drawAlerts();
     try { Notification.requestPermission(); } catch {}
   }

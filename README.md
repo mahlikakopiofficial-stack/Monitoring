@@ -19,6 +19,9 @@ A Pages site is public: anyone with the link can see the dashboard (it holds no 
 
 History and order flow build only while the page is open and visible. To trade, tap **Trade on Bybit**; this monitor never places orders.
 
+## Workspaces
+Trade, Order flow, Positioning, Scanner, Multi-chart, Journal, or Show all. The box at the top switches between perpetuals and spot (USDT and USDC pairs). Spot has no funding, open interest or liquidations. The journal stays in the browser that recorded it.
+
 ## Panels
 | Panel | What it tells you | Limit |
 |---|---|---|

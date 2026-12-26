@@ -3,6 +3,7 @@ const UP = '#2ebd85', DOWN = '#f6465d', DIM = '#8b949e', GOLD = '#f0b90b', BLUE 
 const $ = id => document.getElementById(id);
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
 
+let cat = store('cat') === 'spot' ? 'spot' : 'linear';    // perpetuals or spot
 let symbol = store('symbol') || 'BTCUSDT', tf = store('tf') || '15';
 let candles = [], view = window.innerWidth < 700 ? 60 : 120, mouse = null;
 let book, trades, seconds, heat, liqs, ticker, mtf, ws, session = 0, lastMsg = 0;
@@ -36,7 +37,7 @@ async function get(path) {
   return j.result;
 }
 const toCandle = k => ({ t: +k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5], q: +k[6] });
-const klinePage = async (s, i, end) => (await get(`kline?category=linear&symbol=${s}&interval=${i}&limit=1000${end ? '&end=' + end : ''}`)).list.map(toCandle).reverse();
+const klinePage = async (s, i, end) => (await get(`kline?category=${cat}&symbol=${s}&interval=${i}&limit=1000${end ? '&end=' + end : ''}`)).list.map(toCandle).reverse();
 // 1m needs two pages: a full UTC day is 1440 candles and VWAP starts at 00:00.
 async function klines(s, i) {
   const c = await klinePage(s, i);
@@ -81,11 +82,12 @@ function setTf(next) {
 const markTf = () => [...$('tfs').children].forEach(b => b.classList.toggle('on', b.dataset.tf === tf));
 
 function connect(mine) {
-  ws = new WebSocket('wss://stream.bybit.com/v5/public/linear');
+  ws = new WebSocket('wss://stream.bybit.com/v5/public/' + cat);
   const sock = ws;
   let ping;
   sock.onopen = () => {
-    const args = [`orderbook.1000.${symbol}`, `publicTrade.${symbol}`, `tickers.${symbol}`, `allLiquidation.${symbol}`, `kline.${tf}.${symbol}`];
+    const args = [`orderbook.1000.${symbol}`, `publicTrade.${symbol}`, `tickers.${symbol}`, `kline.${tf}.${symbol}`];
+    if (cat === 'linear') args.push(`allLiquidation.${symbol}`);
     sock.send(JSON.stringify({ op: 'subscribe', args }));
     ping = setInterval(() => sock.send('{"op":"ping"}'), 20000);
   };
@@ -136,30 +138,34 @@ function start() {
   markTf(); showError('');
   drawMtf();
   window.Pro?.reset();
-  $('trade').href = 'https://www.bybit.com/trade/usdt/' + encodeURIComponent(symbol);
+  $('trade').href = 'https://www.bybit.com/trade/' + (cat === 'spot' ? 'spot/' + symbol.replace(/(USDT|USDC)$/, '/$1') : 'usdt/' + encodeURIComponent(symbol));
   loadCandles(mine).then(() => loadMtf(mine));
   connect(mine);
 }
 
 /* ---------- all assets ---------- */
 async function loadAssets() {
+  const c = cat;
   try {
     let cursor = '', found = new Map();
     do {
-      const r = await get('instruments-info?category=linear&limit=1000' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''));
+      const r = await get(`instruments-info?category=${c}&limit=1000` + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''));
       for (const x of r.list)
-        if (x.contractType === 'LinearPerpetual' && x.status === 'Trading')
+        if (x.status === 'Trading' && (c === 'spot' ? /^(USDT|USDC)$/.test(x.quoteCoin) : x.contractType === 'LinearPerpetual'))
           found.set(x.symbol, { dp: (x.priceFilter.tickSize.split('.')[1] || '').length });
       cursor = r.nextPageCursor;
     } while (cursor);
+    if (c !== cat) return;
     assets = found;
+    if (!assets.has(symbol)) openSymbol('BTCUSDT'); else drawMarket();
     $('symbols').innerHTML = [...assets.keys()].sort().map(s => `<option value="${s}">`).join('');
   } catch { setTimeout(loadAssets, 10000); }
 }
 
 async function loadMarket() {
   if (document.hidden) return;
-  try { market = (await get('tickers?category=linear')).list; drawMarket(); }
+  const c = cat;
+  try { const list = (await get('tickers?category=' + c)).list; if (c !== cat) return; market = list; drawMarket(); }
   catch { if (!market.length) $('market').innerHTML = '<tr><td colspan="6">Could not load the asset list. Retrying…</td></tr>'; }
 }
 
@@ -168,7 +174,7 @@ function drawMarket() {
   const q = $('search').value.trim().toUpperCase();
   const val = x => sortKey === 'symbol' ? x.symbol : +x[sortKey] || 0;
   const rows = market
-    .filter(x => (!assets.size || assets.has(x.symbol)) && x.symbol.includes(q) && (!$('favOnly').checked || favs.has(x.symbol)))
+    .filter(x => assets.has(x.symbol) && x.symbol.includes(q) && (!$('favOnly').checked || favs.has(x.symbol)))
     .sort((a, b) => favs.has(b.symbol) - favs.has(a.symbol) || (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * sortDir);
   $('count').textContent = `${rows.length} shown`;
   $('market').innerHTML = rows.map(x => {
@@ -176,8 +182,15 @@ function drawMarket() {
     return `<tr data-s="${x.symbol}" class="${x.symbol === symbol ? 'sel' : ''}"><td><button class="star" aria-label="Favourite">${favs.has(x.symbol) ? '★' : '☆'}</button> <b>${x.symbol}</b></td>
       <td>${(+x.lastPrice).toFixed(assets.get(x.symbol)?.dp ?? autoDp(+x.lastPrice))}</td>
       <td class="${c >= 0 ? 'up-t' : 'down-t'}">${c.toFixed(2)}%</td>
-      <td>${money(+x.turnover24h)}</td><td>${(x.fundingRate * 100).toFixed(4)}%</td><td>${money(+x.openInterestValue)}</td></tr>`;
+      <td>${money(+x.turnover24h)}</td><td>${x.fundingRate ? (x.fundingRate * 100).toFixed(4) + '%' : '–'}</td><td>${x.openInterestValue ? money(+x.openInterestValue) : '–'}</td></tr>`;
   }).join('') || '<tr><td colspan="6">No match</td></tr>';
+}
+
+function switchMarket(next) {
+  cat = next; store('cat', cat);
+  assets = new Map(); market = [];
+  $('market').innerHTML = ''; $('symbols').innerHTML = '';
+  start(); loadAssets(); loadMarket();
 }
 
 function openSymbol(s) {
@@ -185,7 +198,7 @@ function openSymbol(s) {
   if (assets.size && !assets.has(s) && assets.has(s + 'USDT')) s += 'USDT';   // "btc" works too
   if (!s || (assets.size && !assets.has(s))) {
     $('symbol').value = symbol;
-    return showError(`"${s}" is not a Bybit perpetual contract. Pick one from the asset list.`);
+    return showError(`"${s}" is not listed in this Bybit market. Pick one from the asset list.`);
   }
   symbol = s; start(); drawMarket();
 }
@@ -363,6 +376,7 @@ function drawFlow() {
 }
 
 function drawLiqMap() {
+  if (cat === 'spot') return;
   const { g, w, h } = ctx2d('liqmap');
   if (!candles.length) return text(g, 'Loading…', 10, 20);
   const z = Calc.liqZones(candles.slice(-500)), px = candles[candles.length - 1].c;

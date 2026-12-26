@@ -8,6 +8,7 @@
 </head>
 <body>
 <header>
+  <select id="market-type" aria-label="Market"><option value="linear">Perpetuals</option><option value="spot">Spot</option></select>
   <input id="symbol" list="symbols" value="BTCUSDT" placeholder="Asset" spellcheck="false" aria-label="Symbol">
   <datalist id="symbols"></datalist>
   <div id="tfs"></div>
@@ -20,23 +21,23 @@
 </header>
 <div id="error" hidden></div>
 
-<nav><a href="#p-chart">Chart</a><a href="#p-heat">Heatmap</a><a href="#p-foot">Footprint</a><a href="#p-pos">Positioning</a><a href="#p-levels">Levels</a><a href="#p-risk">Risk &amp; alerts</a><a href="#p-assets">All assets</a></nav>
+<nav id="tabs"></nav>
 <section id="checks"></section>
 
 <main>
-  <div class="card wide" id="p-chart">
+  <div data-tab="trade" class="card wide" id="p-chart">
     <h2>Price, VWAP and volume profile <small id="chartNote"></small></h2>
     <div class="tools"><button id="zoomIn">Zoom in +</button><button id="zoomOut">Zoom out −</button><label><input type="checkbox" id="showLevels" checked> Key levels</label><label><input type="checkbox" id="showEma" checked> EMA <span style="color:#58a6ff">20</span> <span style="color:#d2a8ff">50</span> <span style="color:#ff9e64">200</span></label><label><input type="checkbox" id="showBb"> Bollinger (20, 2)</label></div>
     <canvas id="chart" height="420"></canvas>
     <canvas id="rsi" height="90"></canvas>
     <canvas id="macd" height="90"></canvas>
   </div>
-  <div class="card">
+  <div data-tab="trade" class="card">
     <h2>All timeframes <small>click a row to open it</small></h2>
     <table><thead><tr><th>TF</th><th>vs VWAP</th><th>EMA 20/50</th><th>vs POC</th></tr></thead><tbody id="mtf"></tbody></table>
   </div>
 
-  <div class="card wide" id="p-heat">
+  <div data-tab="flow" class="card wide" id="p-heat">
     <h2>Order book heatmap + trade bubbles <small>builds from when you open the page</small></h2>
     <div class="tools">
       <label>Zoom <select id="range"><option value="0.001">±0.1%</option><option value="0.0025" selected>±0.25%</option><option value="0.005">±0.5%</option><option value="0.01">±1%</option><option value="0.02">±2%</option></select></label>
@@ -45,12 +46,12 @@
     </div>
     <canvas id="heat" height="380"></canvas>
   </div>
-  <div class="card">
+  <div data-tab="flow" class="card">
     <h2>Liquidity: order book walls <small id="depthNote"></small></h2>
     <canvas id="depth" height="410"></canvas>
   </div>
 
-  <div class="card wide">
+  <div data-tab="flow" class="card wide">
     <h2>Order flow: delta and CVD <small>builds live</small></h2>
     <div class="tools">
       <label>Bar <select id="bucket"><option value="5">5 sec</option><option value="15">15 sec</option><option value="60" selected>1 min</option><option value="300">5 min</option></select></label>
@@ -58,26 +59,26 @@
     </div>
     <canvas id="flow" height="260"></canvas>
   </div>
-  <div class="card">
+  <div data-tab="pos" data-perp class="card">
     <h2>Liquidation map <small>ESTIMATE</small></h2>
     <canvas id="liqmap" height="290"></canvas>
   </div>
 
-  <div class="card full">
+  <div data-tab="pos" data-perp class="card full">
     <h2>Real liquidations <small>from Bybit, since you opened the page</small></h2>
     <table><thead><tr><th>Time</th><th>Liquidated</th><th>Price</th><th>Value</th></tr></thead><tbody id="liqs"><tr><td colspan="4">None yet</td></tr></tbody></table>
   </div>
-  <div class="card wide" id="p-foot">
+  <div data-tab="flow" class="card wide" id="p-foot">
     <h2>Footprint <small>market sells × market buys at each price · gold = 3:1 imbalance · live only</small></h2>
     <div class="tools"><label>Bar <select id="fpTf"><option value="60">1 min</option><option value="300">5 min</option></select></label></div>
     <canvas id="footprint" height="460"></canvas>
   </div>
-  <div class="card">
+  <div data-tab="flow" class="card">
     <h2>Large trade tape <small>uses the "Bubbles from" size</small></h2>
     <div class="scroll"><table><thead><tr><th>Time</th><th>Side</th><th>Price</th><th>Value</th></tr></thead><tbody id="tape"></tbody></table></div>
   </div>
 
-  <div class="card full" id="p-pos">
+  <div data-tab="pos" data-perp class="card full" id="p-pos">
     <h2>Positioning <small id="basis"></small></h2>
     <div class="tools"><label>Period <select id="statTf"><option value="5min">5 min</option><option value="15min">15 min</option><option value="1h" selected>1 hour</option><option value="4h">4 hours</option><option value="1d">1 day</option></select></label></div>
     <div class="three">
@@ -88,12 +89,12 @@
     <p id="oiNote"></p>
   </div>
 
-  <div class="card" id="p-levels">
+  <div data-tab="trade" class="card" id="p-levels">
     <h2>Key levels <small>UTC day and week</small></h2>
     <table><thead><tr><th>Level</th><th>Price</th><th>Distance</th></tr></thead><tbody id="levels"></tbody></table>
     <p><small id="atr"></small></p>
   </div>
-  <div class="card" id="p-risk">
+  <div data-tab="trade" class="card" id="p-risk">
     <h2>Risk calculator <small>no orders are sent</small></h2>
     <div class="form">
       <label>Balance (USDT)<input id="balance" type="number" min="0" value="1000"></label>
@@ -106,14 +107,30 @@
     <button id="useLast">Use current price</button>
     <p id="riskOut"></p>
   </div>
-  <div class="card">
+  <div data-tab="journal" class="card">
     <h2>Price alerts <small>ring only while this page is open</small></h2>
     <div class="tools"><input id="alertPrice" type="number" step="any" min="0" placeholder="Alert price" aria-label="Alert price"><button id="addAlert">Add for this asset</button></div>
     <table><tbody id="alerts"></tbody></table>
   </div>
 
-  <div class="card full" id="p-assets">
-    <h2>All assets <small>Bybit perpetuals · <span id="count">loading…</span> · tap a row to open, ☆ to pin</small></h2>
+  <div data-tab="scan" class="card full">
+    <h2>Market scanner <small>tap an asset to open it</small></h2>
+    <p id="breadth"></p>
+    <div class="three" id="scanner"></div>
+  </div>
+  <div data-tab="multi" class="card full">
+    <h2>Four charts <small>uses the timeframe at the top · gold line is VWAP · tap a chart to open it</small></h2>
+    <div class="quad"><div><input id="slot0" list="symbols" aria-label="Chart 1 asset"><canvas id="mini0" height="220"></canvas></div><div><input id="slot1" list="symbols" aria-label="Chart 2 asset"><canvas id="mini1" height="220"></canvas></div><div><input id="slot2" list="symbols" aria-label="Chart 3 asset"><canvas id="mini2" height="220"></canvas></div><div><input id="slot3" list="symbols" aria-label="Chart 4 asset"><canvas id="mini3" height="220"></canvas></div></div>
+  </div>
+  <div data-tab="journal" class="card full">
+    <h2>Trade journal <small>saved in this browser only · export to keep a copy</small></h2>
+    <div class="tools"><select id="jSide" aria-label="Side"><option>Long</option><option>Short</option></select><input id="jEntry" type="number" step="any" placeholder="Entry" aria-label="Entry"><input id="jExit" type="number" step="any" placeholder="Exit" aria-label="Exit"><input id="jQty" type="number" step="any" placeholder="Size (coins)" aria-label="Size"><input id="jNote" placeholder="Why did you take it?" aria-label="Note"><button id="jAdd">Record for this asset</button><button id="jExport">Export CSV</button></div>
+    <p id="jStats"></p>
+    <div class="scroll"><table><thead><tr><th>Date</th><th>Asset</th><th>Side</th><th>Entry</th><th>Exit</th><th>Size</th><th>Result</th><th>Note</th><th></th></tr></thead><tbody id="jRows"></tbody></table></div>
+  </div>
+
+  <div data-tab="scan" class="card full" id="p-assets">
+    <h2>All assets <small>Bybit · <span id="count">loading…</span> · tap a row to open, ☆ to pin</small></h2>
     <div class="tools"><input id="search" placeholder="Search e.g. SOL" aria-label="Search assets"><label><input type="checkbox" id="favOnly"> Favourites only</label></div>
     <div class="scroll"><table><thead><tr id="marketHead"><th data-k="symbol">Asset ↕</th><th data-k="lastPrice">Price ↕</th><th data-k="price24hPcnt">24h ↕</th><th data-k="turnover24h">Volume 24h ↕</th><th data-k="fundingRate">Funding ↕</th><th data-k="openInterestValue">Open interest ↕</th></tr></thead><tbody id="market"></tbody></table></div>
   </div>
@@ -122,5 +139,6 @@
 <script src="calc.js"></script>
 <script src="app.js"></script>
 <script src="pro.js"></script>
+<script src="terminal.js"></script>
 </body>
 </html>

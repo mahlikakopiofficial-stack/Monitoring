@@ -4,7 +4,7 @@ import http.server, os, socket, sys, threading, urllib.error, urllib.request, we
 PORT = 8765
 ROOT = os.path.dirname(os.path.abspath(__file__))
 FILES = {"/": "index.html", "/index.html": "index.html", "/style.css": "style.css",
-         "/app.js": "app.js", "/pro.js": "pro.js", "/calc.js": "calc.js"}
+         "/app.js": "app.js", "/pro.js": "pro.js", "/terminal.js": "terminal.js", "/calc.js": "calc.js"}
 TYPES = {"html": "text/html", "css": "text/css", "js": "text/javascript"}
 
 

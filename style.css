@@ -39,3 +39,8 @@ nav{display:flex;gap:6px;overflow-x:auto;padding:8px 14px 0}nav a{flex:none;colo
 .three{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}h3{font-size:12px;color:var(--dim);margin:0 0 4px;font-weight:400}
 .form{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}.form label{color:var(--dim);font-size:12px}.form input{display:block;width:100%}
 tr.hit{background:#5a4500}
+.card[hidden]{display:none}
+#tabs{display:flex;gap:6px;overflow-x:auto;padding:8px 14px 0}#tabs button{flex:none;border-radius:20px}
+.quad{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}.quad input{width:130px;margin-bottom:4px}.quad canvas{cursor:pointer}
+#scanner tr{cursor:pointer}#scanner tr:hover{background:var(--line)}
+#tabs button[hidden]{display:none}
