@@ -119,6 +119,7 @@ function addTrade(x) {
   const s = Math.floor(t / 1000);
   const b = seconds.get(s) || { buy: 0, sell: 0 };
   b[buy ? 'buy' : 'sell'] += usd; seconds.set(s, b);
+  window.Pro?.trade(t, p, usd, buy);
   if (usd >= 1000) trades.push({ t, p, usd, buy });
 }
 
@@ -129,6 +130,7 @@ function start() {
   $('symbol').value = symbol;
   markTf(); showError('');
   drawMtf();
+  window.Pro?.reset();
   $('trade').href = 'https://www.bybit.com/trade/usdt/' + encodeURIComponent(symbol);
   loadCandles(mine).then(() => loadMtf(mine));
   connect(mine);
@@ -235,6 +237,12 @@ function drawChart() {
   g.restore();
   for (const [name, p, col] of [['POC', pr.poc, '#ff7b72'], ['VAH', pr.vah, BLUE], ['VAL', pr.val, BLUE]]) {
     line(g, 0, y(p), plotW, y(p), col, [5, 4]); text(g, `${name} ${fp(p)}`, 4, y(p) - 3, col);
+  }
+  const used = [];                                       // skip labels that would overlap
+  if ($('showLevels').checked) for (const l of window.Pro?.levels() || []) {
+    if (l.price <= lo || l.price >= hi) continue;
+    line(g, 0, y(l.price), plotW, y(l.price), '#c9d1d977', [2, 4]); 
+    if (used.every(u => Math.abs(u - y(l.price)) > 11)) { used.push(y(l.price)); text(g, l.short, plotW - 4, y(l.price) - 3, '#c9d1d9', 'right'); }
   }
   const last = cs[n-1].c; line(g, 0, y(last), plotW, y(last), '#ffffff88', [2, 3]);
   rect(g, plotW, y(last) - 8, right, 16, cs[n-1].c >= cs[n-1].o ? UP : DOWN); text(g, fp(last), plotW + 5, y(last) + 4, '#000');

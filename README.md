@@ -22,6 +22,12 @@ History and order flow build only while the page is open and visible. To trade, 
 ## Panels
 | Panel | What it tells you | Limit |
 |---|---|---|
+| Footprint | Market sells x buys per price, 1m or 5m bars | Live only |
+| Large trade tape | Big market orders as they happen | Live only |
+| Positioning | Open interest, long/short account ratio, funding history, premium | Refreshes every minute |
+| Key levels | Day and week open, previous day and week high/low | UTC |
+| Risk calculator | Position size from the loss you accept, 1R-3R targets | Estimate; check size and liquidation price on Bybit |
+| Price alerts | Sound and notification at a price | Only while the page is open and visible |
 | All assets | Every live Bybit linear perpetual: search, sort, pin favourites | Refreshes every 10 seconds; no spot or inverse |
 | Top cards | Price vs VWAP, value area, market buy share, near book balance | Context, not signals |
 | Chart | Candles, VWAP with deviation bands, volume profile (POC, VAH, VAL) | Profile is estimated from candles |

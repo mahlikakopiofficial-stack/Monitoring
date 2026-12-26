@@ -24,3 +24,16 @@ test('order book snapshot then delta', () => {
   C.applyBook(b, 'delta', { b: [['100', '0'], ['98', '5']], a: [] });
   assert.deepEqual([...b.b], [[99, 2], [98, 5]]);
 });
+test('position size loses the chosen amount at the stop', () => {
+  const r = C.position({ balance: 1000, riskPct: 1, entry: 100, stop: 98, leverage: 5, feePct: 0 });
+  assert.equal(r.qty, 5); assert.equal(r.side, 'Long'); assert.deepEqual(r.targets, [102, 104, 106]);
+  assert.equal(C.position({ balance: 1000, riskPct: 1, entry: 100, stop: 100, leverage: 5 }), null);
+});
+test('footprint separates buys and sells per bar', () => {
+  const f = C.footprint([{ t: 0, p: 100, usd: 5, buy: true }, { t: 10, p: 100, usd: 3, buy: false }, { t: 61000, p: 110, usd: 1, buy: true }], 60000, 10);
+  assert.equal(f.bars.length, 2); assert.deepEqual(f.bars[0].cells.get(0), [3, 5]);
+});
+test('key levels use the previous day and week', () => {
+  const l = C.keyLevels([k(0, 1, 9, 0, 5, 1), k(day, 6, 7, 5, 6, 1)], [k(0, 2, 8, 1, 3, 1)]);
+  assert.equal(l.find(x => x.short === 'PDH').price, 9);
+});

@@ -34,3 +34,8 @@ header{position:static;gap:10px;padding:8px}
 .scroll th{position:sticky;top:0;background:var(--card);cursor:pointer;white-space:nowrap}
 #market tr{cursor:pointer}#market tr:hover,#market tr.sel{background:var(--line)}#market td{white-space:nowrap}
 .star{border:0;background:none;color:var(--accent);padding:0 4px}
+nav{display:flex;gap:6px;overflow-x:auto;padding:8px 14px 0}nav a{flex:none;color:var(--text);border:1px solid var(--line);border-radius:20px;padding:5px 12px;text-decoration:none}
+.card{scroll-margin-top:70px}
+.three{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}h3{font-size:12px;color:var(--dim);margin:0 0 4px;font-weight:400}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}.form label{color:var(--dim);font-size:12px}.form input{display:block;width:100%}
+tr.hit{background:#5a4500}

@@ -78,6 +78,50 @@ const Calc = {
     }
     return [...sum.values()];
   },
+  atr(cs, n = 14) {
+    const tr = cs.slice(1).map((c, i) => Math.max(c.h - c.l, Math.abs(c.h - cs[i].c), Math.abs(c.l - cs[i].c)));
+    let a = tr.slice(0, n).reduce((s, x) => s + x, 0) / Math.min(n, tr.length);
+    for (const x of tr.slice(n)) a = (a * (n - 1) + x) / n;
+    return a;
+  },
+  keyLevels(days, weeks) {
+    const out = [], add = (name, short, price) => out.push({ name, short, price });
+    const d = days.at(-1), pd = days.at(-2), w = weeks.at(-1), pw = weeks.at(-2);
+    if (d) add('Day open', 'DO', d.o);
+    if (pd) { add('Previous day high', 'PDH', pd.h); add('Previous day low', 'PDL', pd.l); add('Previous day close', 'PDC', pd.c); }
+    if (w) add('Week open', 'WO', w.o);
+    if (pw) { add('Previous week high', 'PWH', pw.h); add('Previous week low', 'PWL', pw.l); }
+    return out;
+  },
+  // Market sells x buys per price row, per time bar.
+  footprint(prints, size, rows) {
+    if (!prints.length) return null;
+    let min = Infinity, max = -Infinity;
+    for (const p of prints) { if (p.p < min) min = p.p; if (p.p > max) max = p.p; }
+    const raw = (max - min) / rows || max * 0.00001;
+    const mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].find(m => m * mag >= raw) * mag;
+    const lo = Math.floor(min / step) * step, bars = new Map();
+    let used = 1;
+    for (const p of prints) {
+      const t = Math.floor(p.t / size) * size, r = Math.floor((p.p - lo) / step);
+      if (!bars.has(t)) bars.set(t, { t, cells: new Map() });
+      const cells = bars.get(t).cells, c = cells.get(r) || [0, 0];
+      c[p.buy ? 1 : 0] += p.usd; cells.set(r, c); used = Math.max(used, r + 1);
+    }
+    return { lo, step, rows: used, bars: [...bars.values()] };
+  },
+  // Position size from the amount you are prepared to lose, fees included.
+  position({ balance, riskPct, entry, stop, leverage, feePct }) {
+    if (!(balance > 0 && riskPct > 0 && entry > 0 && stop > 0 && leverage >= 1) || entry === stop) return null;
+    const dist = Math.abs(entry - stop), dir = entry > stop ? 1 : -1;
+    const perUnit = dist + (entry + stop) * (feePct || 0) / 100;
+    const qty = balance * riskPct / 100 / perUnit;
+    return {
+      side: dir > 0 ? 'Long' : 'Short', qty, notional: qty * entry, margin: qty * entry / leverage,
+      risk: qty * perUnit, targets: [1, 2, 3].map(k => entry + dir * k * dist),
+      nearLiq: dist / entry >= 1 / leverage - 0.01
+    };
+  },
   // Local order book from Bybit snapshot + delta messages.
   applyBook(book, type, data) {
     if (type === 'snapshot') { book.b = new Map(); book.a = new Map(); }
