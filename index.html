@@ -26,8 +26,10 @@
 <main>
   <div class="card wide" id="p-chart">
     <h2>Price, VWAP and volume profile <small id="chartNote"></small></h2>
-    <div class="tools"><button id="zoomIn">Zoom in +</button><button id="zoomOut">Zoom out −</button><label><input type="checkbox" id="showLevels" checked> Key levels</label></div>
+    <div class="tools"><button id="zoomIn">Zoom in +</button><button id="zoomOut">Zoom out −</button><label><input type="checkbox" id="showLevels" checked> Key levels</label><label><input type="checkbox" id="showEma" checked> EMA <span style="color:#58a6ff">20</span> <span style="color:#d2a8ff">50</span> <span style="color:#ff9e64">200</span></label><label><input type="checkbox" id="showBb"> Bollinger (20, 2)</label></div>
     <canvas id="chart" height="420"></canvas>
+    <canvas id="rsi" height="90"></canvas>
+    <canvas id="macd" height="90"></canvas>
   </div>
   <div class="card">
     <h2>All timeframes <small>click a row to open it</small></h2>

@@ -40,5 +40,8 @@ History and order flow build only while the page is open and visible. To trade, 
 
 VWAP anchor (UTC): daily up to 1h, weekly for 2h-12h, monthly for 1D, yearly for 1W and 1M.
 
+## Matching TradingView
+Use the Bybit perpetual chart, for example `BYBIT:BTCUSDT.P`. Set VWAP's anchor to the one named in the chart title. RSI 14, MACD 12/26/9, EMA 20/50/200 and Bollinger 20/2 use standard settings. Volume profile can differ, because this one is estimated from the candles shown.
+
 ## Tests
 `node --test tests/calc.test.js`

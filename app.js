@@ -36,7 +36,12 @@ async function get(path) {
   return j.result;
 }
 const toCandle = k => ({ t: +k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5], q: +k[6] });
-const klines = async (s, i) => (await get(`kline?category=linear&symbol=${s}&interval=${i}&limit=1000`)).list.map(toCandle).reverse();
+const klinePage = async (s, i, end) => (await get(`kline?category=linear&symbol=${s}&interval=${i}&limit=1000${end ? '&end=' + end : ''}`)).list.map(toCandle).reverse();
+// 1m needs two pages: a full UTC day is 1440 candles and VWAP starts at 00:00.
+async function klines(s, i) {
+  const c = await klinePage(s, i);
+  return i === '1' && c.length === 1000 ? [...await klinePage(s, i, c[0].t - 1), ...c] : c;
+}
 
 function showError(msg) { $('error').hidden = !msg; $('error').textContent = msg || ''; }
 
@@ -228,6 +233,10 @@ function drawChart() {
     rect(g, x(i) - bw * 0.35, h - 16 - c.v / vmax * 65, Math.max(1, bw * 0.7), c.v / vmax * 65, col + '88');
   });
   g.save(); g.beginPath(); g.rect(0, 0, plotW, priceH); g.clip();
+  const closes = candles.map(c => c.c);
+  const plot = (vals, col) => { const v = vals.slice(-n); for (let i = 1; i < n; i++) if (v[i] != null && v[i-1] != null) line(g, x(i-1), y(v[i-1]), x(i), y(v[i]), col); };
+  if ($('showEma').checked) [[20, '#58a6ff'], [50, '#d2a8ff'], [200, '#ff9e64']].forEach(([p, col]) => plot(Calc.ema(closes, p), col));
+  if ($('showBb').checked) { const bb = Calc.bollinger(closes, 20, 2); for (const k of ['mid', 'up', 'low']) plot(bb.map(b => b && b[k]), '#39c5cf99'); }
   for (const [k, col] of [[0, GOLD], [1, '#f0b90b66'], [-1, '#f0b90b66'], [2, '#f0b90b33'], [-2, '#f0b90b33']]) {
     for (let i = 1; i < n; i++) {
       if (Calc.anchorStart(cs[i].t, tf) !== Calc.anchorStart(cs[i-1].t, tf)) continue;
@@ -411,6 +420,26 @@ function drawLiqs() {
   $('liqs').innerHTML = liqs.slice(0, 10).map(x => `<tr><td>${clock(x.t)}</td><td class="${x.long ? 'down-t' : 'up-t'}">${x.long ? 'Long' : 'Short'}</td><td>${fp(x.p)}</td><td>${money(x.usd)}</td></tr>`).join('');
 }
 
+// RSI and MACD panes, lined up with the candles above
+function drawOsc() {
+  if (!candles.length) return;
+  const closes = candles.map(c => c.c), n = Math.min(view, candles.length);
+  for (const id of ['rsi', 'macd']) {
+    const { g, w, h } = ctx2d(id), plotW = w - 68, bw = plotW / n, x = i => (i + 0.5) * bw;
+    const path = (vals, y, col) => { for (let i = 1; i < n; i++) if (vals[i] != null && vals[i-1] != null) line(g, x(i-1), y(vals[i-1]), x(i), y(vals[i]), col); };
+    if (id === 'rsi') {
+      const r = Calc.rsi(closes, 14).slice(-n), y = v => h - v / 100 * h;
+      for (const v of [30, 50, 70]) { line(g, 0, y(v), plotW, y(v), '#444c56', [3, 3]); text(g, v, plotW + 5, y(v) + 4); }
+      path(r, y, '#d2a8ff'); text(g, `RSI(14) ${r[n-1]?.toFixed(1) ?? '–'}`, 4, 11, '#fff');
+    } else {
+      const m = Calc.macd(closes), a = m.macd.slice(-n), b = m.signal.slice(-n), d = m.hist.slice(-n);
+      const max = Math.max(...[...a, ...b, ...d].map(Math.abs)) || 1, y = v => h / 2 - v / max * (h / 2 - 3);
+      d.forEach((v, i) => rect(g, x(i) - bw * 0.35, Math.min(y(v), h / 2), Math.max(1, bw * 0.7), Math.abs(y(v) - h / 2), v >= 0 ? UP + '88' : DOWN + '88'));
+      path(a, y, BLUE); path(b, y, GOLD); text(g, 'MACD(12,26,9)', 4, 11, '#fff'); text(g, fp(a[n-1]), plotW + 5, y(a[n-1]) + 4);
+    }
+  }
+}
+
 /* ---------- controls ---------- */
 $('tfs').innerHTML = TFS.map(([i, n]) => `<button data-tf="${i}">${n}</button>`).join('');
 $('tfs').onclick = e => { if (e.target.dataset.tf) setTf(e.target.dataset.tf); };
@@ -449,6 +478,6 @@ start();
 loadAssets();
 loadMarket();
 setInterval(() => run(sampleHeat, drawHeader, drawChecks, drawFlow, drawLiqs, drawLiqMap), 1000);
-setInterval(() => run(drawChart, drawHeat, drawDepth), 500);
+setInterval(() => run(drawChart, drawOsc, drawHeat, drawDepth), 500);
 setInterval(() => loadMtf(session), 60000);
 setInterval(loadMarket, 10000);

@@ -78,6 +78,28 @@ const Calc = {
     }
     return [...sum.values()];
   },
+  // Wilder's RSI, as TradingView calculates it.
+  rsi(vals, n = 14) {
+    const out = new Array(vals.length).fill(null); let up = 0, down = 0;
+    for (let i = 1; i < vals.length; i++) {
+      const d = vals[i] - vals[i-1], u = Math.max(d, 0), v = Math.max(-d, 0);
+      if (i <= n) { up += u / n; down += v / n; } else { up = (up * (n - 1) + u) / n; down = (down * (n - 1) + v) / n; }
+      if (i >= n) out[i] = down ? 100 - 100 / (1 + up / down) : up ? 100 : 50;
+    }
+    return out;
+  },
+  macd(vals) {
+    const slow = this.ema(vals, 26), macd = this.ema(vals, 12).map((x, i) => x - slow[i]), signal = this.ema(macd, 9);
+    return { macd, signal, hist: macd.map((x, i) => x - signal[i]) };
+  },
+  bollinger(vals, n = 20, k = 2) {
+    return vals.map((_, i) => {
+      if (i < n - 1) return null;
+      const s = vals.slice(i - n + 1, i + 1), mid = s.reduce((a, b) => a + b, 0) / n;
+      const sd = Math.sqrt(s.reduce((a, b) => a + (b - mid) ** 2, 0) / n);
+      return { mid, up: mid + k * sd, low: mid - k * sd };
+    });
+  },
   atr(cs, n = 14) {
     const tr = cs.slice(1).map((c, i) => Math.max(c.h - c.l, Math.abs(c.h - cs[i].c), Math.abs(c.l - cs[i].c)));
     let a = tr.slice(0, n).reduce((s, x) => s + x, 0) / Math.min(n, tr.length);

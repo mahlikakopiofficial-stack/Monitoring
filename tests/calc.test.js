@@ -37,3 +37,9 @@ test('key levels use the previous day and week', () => {
   const l = C.keyLevels([k(0, 1, 9, 0, 5, 1), k(day, 6, 7, 5, 6, 1)], [k(0, 2, 8, 1, 3, 1)]);
   assert.equal(l.find(x => x.short === 'PDH').price, 9);
 });
+test('rsi and bollinger basics', () => {
+  const up = Array.from({ length: 30 }, (_, i) => i + 1);
+  assert.equal(C.rsi(up, 14)[29], 100);
+  assert.equal(C.rsi(new Array(30).fill(5), 14)[29], 50);
+  assert.deepEqual(C.bollinger(new Array(20).fill(5))[19], { mid: 5, up: 5, low: 5 });
+});
