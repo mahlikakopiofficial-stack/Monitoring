@@ -30,3 +30,7 @@ header{position:static;gap:10px;padding:8px}
 #tfs{flex-wrap:nowrap;overflow-x:auto;width:100%;order:2}#tfs button{flex:none;padding:8px 12px}
 #checks{grid-template-columns:1fr 1fr;padding:8px 8px 0}main{padding:8px}
 }
+.scroll{max-height:460px;overflow:auto}
+.scroll th{position:sticky;top:0;background:var(--card);cursor:pointer;white-space:nowrap}
+#market tr{cursor:pointer}#market tr:hover,#market tr.sel{background:var(--line)}#market td{white-space:nowrap}
+.star{border:0;background:none;color:var(--accent);padding:0 4px}

@@ -15,7 +15,10 @@ function reset() {
 }
 
 /* ---------- formatting ---------- */
-const dp = p => p >= 1000 ? 1 : p >= 100 ? 2 : p >= 1 ? 4 : 6;
+let assets = new Map(), market = [], sortKey = 'turnover24h', sortDir = -1, favs = new Set();
+try { favs = new Set(JSON.parse(store('favs') || '[]')); } catch {}
+const dp = p => assets.get(symbol)?.dp ?? autoDp(p);
+const autoDp = p => p >= 1000 ? 1 : p >= 100 ? 2 : p >= 1 ? 4 : p >= 0.01 ? 6 : 8;
 const fp = p => p == null || !isFinite(p) ? '–' : p.toFixed(dp(p));
 const money = x => { const a = Math.abs(x), s = x < 0 ? '-' : '';
   return s + '$' + (a >= 1e9 ? (a/1e9).toFixed(2)+'B' : a >= 1e6 ? (a/1e6).toFixed(2)+'M' : a >= 1e3 ? (a/1e3).toFixed(1)+'k' : a.toFixed(0)); };
@@ -37,10 +40,12 @@ const klines = async (s, i) => (await get(`kline?category=linear&symbol=${s}&int
 
 function showError(msg) { $('error').hidden = !msg; $('error').textContent = msg || ''; }
 
+let request = 0;
 async function loadCandles(mine) {
+  const id = ++request;
   try {
     const c = await klines(symbol, tf);
-    if (mine !== session) return;
+    if (mine !== session || id !== request) return;
     candles = c; showError('');
   } catch (e) {
     if (mine === session) showError(`Could not load ${symbol}: ${e.message}. Check the symbol, your internet, and (on a laptop) that the start window is still open.`);
@@ -52,14 +57,23 @@ async function loadMtf(mine) {
     try {
       const c = await klines(symbol, i);
       if (mine !== session) return;
+      if (!c.length) continue;
       const last = c[c.length - 1], w = Calc.vwap(c, i).pop(), closes = c.map(x => x.c);
       const p = Calc.profile(c.slice(-120));
       mtf[i] = { vwap: last.c >= w.v, partial: w.partial, ema: c.length >= 50 ? Calc.ema(closes, 20).pop() >= Calc.ema(closes, 50).pop() : null, poc: last.c >= p.poc };
-    } catch { if (mine !== session) return; }
+    } catch { if (mine !== session) return; continue; }
     drawMtf();
     await new Promise(r => setTimeout(r, 150));   // stay well inside rate limits
   }
 }
+
+function setTf(next) {
+  if (next === tf) return;
+  const send = (op, t) => ws.readyState === 1 && ws.send(JSON.stringify({ op, args: [`kline.${t}.${symbol}`] }));
+  send('unsubscribe', tf); tf = next; send('subscribe', tf);
+  store('tf', tf); candles = []; markTf(); loadCandles(session);
+}
+const markTf = () => [...$('tfs').children].forEach(b => b.classList.toggle('on', b.dataset.tf === tf));
 
 function connect(mine) {
   ws = new WebSocket('wss://stream.bybit.com/v5/public/linear');
@@ -83,7 +97,7 @@ function connect(mine) {
       liqs.unshift({ t: x.T, long: x.S === 'Buy', p: +x.p, usd: +x.v * +x.p });
       liqs.length = Math.min(liqs.length, 200);
     }
-    else if (m.topic.startsWith('kline')) for (const k of m.data) {
+    else if (m.topic === `kline.${tf}.${symbol}`) for (const k of m.data) {
       const c = { t: k.start, o: +k.open, h: +k.high, l: +k.low, c: +k.close, v: +k.volume, q: +k.turnover };
       const last = candles[candles.length - 1];
       if (!last) continue;
@@ -105,7 +119,7 @@ function addTrade(x) {
   const s = Math.floor(t / 1000);
   const b = seconds.get(s) || { buy: 0, sell: 0 };
   b[buy ? 'buy' : 'sell'] += usd; seconds.set(s, b);
-  if (usd >= 10000) trades.push({ t, p, usd, buy });
+  if (usd >= 1000) trades.push({ t, p, usd, buy });
 }
 
 function start() {
@@ -113,11 +127,60 @@ function start() {
   if (ws) ws.close();
   reset(); store('symbol', symbol); store('tf', tf);
   $('symbol').value = symbol;
-  [...$('tfs').children].forEach(b => b.classList.toggle('on', b.dataset.tf === tf));
+  markTf(); showError('');
   drawMtf();
   $('trade').href = 'https://www.bybit.com/trade/usdt/' + encodeURIComponent(symbol);
   loadCandles(mine).then(() => loadMtf(mine));
   connect(mine);
+}
+
+/* ---------- all assets ---------- */
+async function loadAssets() {
+  try {
+    let cursor = '', found = new Map();
+    do {
+      const r = await get('instruments-info?category=linear&limit=1000' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''));
+      for (const x of r.list)
+        if (x.contractType === 'LinearPerpetual' && x.status === 'Trading')
+          found.set(x.symbol, { dp: (x.priceFilter.tickSize.split('.')[1] || '').length });
+      cursor = r.nextPageCursor;
+    } while (cursor);
+    assets = found;
+    $('symbols').innerHTML = [...assets.keys()].sort().map(s => `<option value="${s}">`).join('');
+  } catch { setTimeout(loadAssets, 10000); }
+}
+
+async function loadMarket() {
+  if (document.hidden) return;
+  try { market = (await get('tickers?category=linear')).list; drawMarket(); }
+  catch { if (!market.length) $('market').innerHTML = '<tr><td colspan="6">Could not load the asset list. Retrying…</td></tr>'; }
+}
+
+function drawMarket() {
+  if (!market.length) return;
+  const q = $('search').value.trim().toUpperCase();
+  const val = x => sortKey === 'symbol' ? x.symbol : +x[sortKey] || 0;
+  const rows = market
+    .filter(x => (!assets.size || assets.has(x.symbol)) && x.symbol.includes(q) && (!$('favOnly').checked || favs.has(x.symbol)))
+    .sort((a, b) => favs.has(b.symbol) - favs.has(a.symbol) || (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * sortDir);
+  $('count').textContent = `${rows.length} shown`;
+  $('market').innerHTML = rows.map(x => {
+    const c = +x.price24hPcnt * 100;
+    return `<tr data-s="${x.symbol}" class="${x.symbol === symbol ? 'sel' : ''}"><td><button class="star" aria-label="Favourite">${favs.has(x.symbol) ? '★' : '☆'}</button> <b>${x.symbol}</b></td>
+      <td>${(+x.lastPrice).toFixed(assets.get(x.symbol)?.dp ?? autoDp(+x.lastPrice))}</td>
+      <td class="${c >= 0 ? 'up-t' : 'down-t'}">${c.toFixed(2)}%</td>
+      <td>${money(+x.turnover24h)}</td><td>${(x.fundingRate * 100).toFixed(4)}%</td><td>${money(+x.openInterestValue)}</td></tr>`;
+  }).join('') || '<tr><td colspan="6">No match</td></tr>';
+}
+
+function openSymbol(s) {
+  s = s.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+  if (assets.size && !assets.has(s) && assets.has(s + 'USDT')) s += 'USDT';   // "btc" works too
+  if (!s || (assets.size && !assets.has(s))) {
+    $('symbol').value = symbol;
+    return showError(`"${s}" is not a Bybit perpetual contract. Pick one from the asset list.`);
+  }
+  symbol = s; start(); drawMarket();
 }
 
 /* ---------- drawing helpers ---------- */
@@ -342,9 +405,27 @@ function drawLiqs() {
 
 /* ---------- controls ---------- */
 $('tfs').innerHTML = TFS.map(([i, n]) => `<button data-tf="${i}">${n}</button>`).join('');
-$('tfs').onclick = e => { if (e.target.dataset.tf) { tf = e.target.dataset.tf; start(); } };
-$('mtf').onclick = e => { const r = e.target.closest('tr'); if (r) { tf = r.dataset.tf; start(); scrollTo(0, 0); } };
-$('symbol').onchange = e => { symbol = e.target.value.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '') || 'BTCUSDT'; start(); };
+$('tfs').onclick = e => { if (e.target.dataset.tf) setTf(e.target.dataset.tf); };
+$('mtf').onclick = e => { const r = e.target.closest('tr'); if (r) { setTf(r.dataset.tf); scrollTo(0, 0); } };
+$('symbol').onchange = e => openSymbol(e.target.value);
+$('symbol').onfocus = e => e.target.select();
+$('search').oninput = drawMarket;
+$('favOnly').onchange = drawMarket;
+$('marketHead').onclick = e => {
+  const k = e.target.dataset.k;
+  if (!k) return;
+  sortDir = k === sortKey ? -sortDir : k === 'symbol' ? 1 : -1; sortKey = k; drawMarket();
+};
+$('market').onclick = e => {
+  const row = e.target.closest('tr[data-s]');
+  if (!row) return;
+  const s = row.dataset.s;
+  if (e.target.classList.contains('star')) {
+    favs.has(s) ? favs.delete(s) : favs.add(s);
+    store('favs', JSON.stringify([...favs])); return drawMarket();
+  }
+  openSymbol(s); scrollTo(0, 0);
+};
 $('chart').onwheel = e => { e.preventDefault(); view = Math.round(Math.min(500, Math.max(30, view * (e.deltaY > 0 ? 1.15 : 0.87)))); drawChart(); };
 $('chart').onmousemove = e => { mouse = { x: e.offsetX, y: e.offsetY }; drawChart(); };
 $('chart').onmouseleave = () => { mouse = null; drawChart(); };
@@ -355,7 +436,11 @@ $('zoomOut').onclick = () => zoom(1.33);
 // phones pause background tabs: reload everything on return
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastMsg > 10000) start(); });
 
+const run = (...fns) => fns.forEach(f => { try { f(); } catch (e) { console.error(f.name, e); } });
 start();
-setInterval(() => { sampleHeat(); drawHeader(); drawChecks(); drawFlow(); drawLiqs(); drawLiqMap(); }, 1000);
-setInterval(() => { drawChart(); drawHeat(); drawDepth(); }, 500);
+loadAssets();
+loadMarket();
+setInterval(() => run(sampleHeat, drawHeader, drawChecks, drawFlow, drawLiqs, drawLiqMap), 1000);
+setInterval(() => run(drawChart, drawHeat, drawDepth), 500);
 setInterval(() => loadMtf(session), 60000);
+setInterval(loadMarket, 10000);

@@ -8,8 +8,8 @@
 </head>
 <body>
 <header>
-  <input id="symbol" list="symbols" value="BTCUSDT" spellcheck="false" aria-label="Symbol">
-  <datalist id="symbols"><option>BTCUSDT<option>ETHUSDT<option>SOLUSDT<option>BNBUSDT</datalist>
+  <input id="symbol" list="symbols" value="BTCUSDT" placeholder="Asset" spellcheck="false" aria-label="Symbol">
+  <datalist id="symbols"></datalist>
   <div id="tfs"></div>
   <a id="trade" target="_blank" rel="noopener">Trade on Bybit ↗</a>
   <div class="stat"><span>Price</span><b id="price">–</b></div>
@@ -37,7 +37,7 @@
     <h2>Order book heatmap + trade bubbles <small>builds from when you open the page</small></h2>
     <div class="tools">
       <label>Zoom <select id="range"><option value="0.001">±0.1%</option><option value="0.0025" selected>±0.25%</option><option value="0.005">±0.5%</option><option value="0.01">±1%</option><option value="0.02">±2%</option></select></label>
-      <label>Bubbles from <select id="minTrade"><option value="10000">$10k</option><option value="50000" selected>$50k</option><option value="100000">$100k</option><option value="500000">$500k</option></select></label>
+      <label>Bubbles from <select id="minTrade"><option value="1000">$1k</option><option value="5000">$5k</option><option value="10000">$10k</option><option value="50000" selected>$50k</option><option value="100000">$100k</option><option value="500000">$500k</option></select></label>
       <span class="key"><i class="buy"></i>market buy <i class="sell"></i>market sell</span>
     </div>
     <canvas id="heat" height="380"></canvas>
@@ -63,6 +63,11 @@
   <div class="card full">
     <h2>Real liquidations <small>from Bybit, since you opened the page</small></h2>
     <table><thead><tr><th>Time</th><th>Liquidated</th><th>Price</th><th>Value</th></tr></thead><tbody id="liqs"><tr><td colspan="4">None yet</td></tr></tbody></table>
+  </div>
+  <div class="card full">
+    <h2>All assets <small>Bybit perpetuals · <span id="count">loading…</span> · tap a row to open, ☆ to pin</small></h2>
+    <div class="tools"><input id="search" placeholder="Search e.g. SOL" aria-label="Search assets"><label><input type="checkbox" id="favOnly"> Favourites only</label></div>
+    <div class="scroll"><table><thead><tr id="marketHead"><th data-k="symbol">Asset ↕</th><th data-k="lastPrice">Price ↕</th><th data-k="price24hPcnt">24h ↕</th><th data-k="turnover24h">Volume 24h ↕</th><th data-k="fundingRate">Funding ↕</th><th data-k="openInterestValue">Open interest ↕</th></tr></thead><tbody id="market"></tbody></table></div>
   </div>
 </main>
 <footer>Monitoring only. No API key, no orders. Not financial advice.</footer>

@@ -22,6 +22,7 @@ History and order flow build only while the page is open and visible. To trade, 
 ## Panels
 | Panel | What it tells you | Limit |
 |---|---|---|
+| All assets | Every live Bybit linear perpetual: search, sort, pin favourites | Refreshes every 10 seconds; no spot or inverse |
 | Top cards | Price vs VWAP, value area, market buy share, near book balance | Context, not signals |
 | Chart | Candles, VWAP with deviation bands, volume profile (POC, VAH, VAL) | Profile is estimated from candles |
 | All timeframes | 1m to 1M: price vs VWAP, EMA 20/50, price vs POC (120 candles) | Refreshes every minute; `*` = VWAP from partial history |
