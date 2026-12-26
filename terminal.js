@@ -1,6 +1,6 @@
 /* Workspaces, market scanner, four-chart view and trade journal. */
 window.Terminal = (() => {
-  const TABS = [['trade', 'Trade'], ['flow', 'Order flow'], ['pos', 'Positioning'], ['scan', 'Scanner'], ['multi', 'Multi-chart'], ['journal', 'Journal'], ['all', 'Show all']];
+  const TABS = [['trade', 'Chart'], ['plan', 'Levels & risk'], ['flow', 'Order flow'], ['pos', 'Positioning'], ['scan', 'Scanner'], ['multi', 'Multi-chart'], ['journal', 'Journal'], ['all', 'Show all']];
   let tab = store('tab') || 'trade', journal = [], slots = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT'], data = [];
   if (!TABS.some(t => t[0] === tab)) tab = 'trade';
   try { journal = JSON.parse(store('journal') || '[]'); } catch {}
@@ -13,7 +13,7 @@ window.Terminal = (() => {
     for (const el of document.querySelectorAll('main > .card'))
       el.hidden = (tab !== 'all' && el.dataset.tab !== tab) || (cat === 'spot' && el.hasAttribute('data-perp'));
     if (tab === 'multi' || tab === 'all') loadMulti();
-    run(drawChart, drawOsc, drawHeat, drawDepth, drawFlow, drawLiqMap, drawScanner);
+    run(drawChart, drawHeat, drawDepth, drawFlow, drawLiqMap, drawScanner);
   }
 
   /* ----- scanner ----- */

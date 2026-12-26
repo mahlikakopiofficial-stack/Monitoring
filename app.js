@@ -5,7 +5,7 @@ const store = (k, v) => { try { if (v === undefined) return localStorage.getItem
 
 let cat = store('cat') === 'spot' ? 'spot' : 'linear';    // perpetuals or spot
 let symbol = store('symbol') || 'BTCUSDT', tf = store('tf') || '15';
-let candles = [], view = window.innerWidth < 700 ? 60 : 120, mouse = null;
+let candles = [];
 let book, trades, seconds, heat, liqs, ticker, mtf, ws, session = 0, lastMsg = 0;
 let startedAt = Date.now();
 
@@ -171,6 +171,7 @@ async function loadMarket() {
 
 function drawMarket() {
   if (!market.length) return;
+  drawWatch();
   const q = $('search').value.trim().toUpperCase();
   const val = x => sortKey === 'symbol' ? x.symbol : +x[sortKey] || 0;
   const rows = market
@@ -223,62 +224,6 @@ function mid() {
 }
 
 /* ---------- panels ---------- */
-function drawChart() {
-  const { g, w, h } = ctx2d('chart');
-  if (!candles.length) return text(g, 'Loading candles…', 10, 20);
-  const n = Math.min(view, candles.length), cs = candles.slice(-n);
-  const vw = Calc.vwap(candles, tf), vv = vw.slice(-n), pr = Calc.profile(cs, 70);
-  const right = 68, plotW = w - right, priceH = h - 90;
-  let lo = Math.min(...cs.map(c => c.l)), hi = Math.max(...cs.map(c => c.h));
-  const pad = (hi - lo) * 0.05; lo -= pad; hi += pad;
-  const y = p => (hi - p) / (hi - lo) * priceH, bw = plotW / n, x = i => (i + 0.5) * bw;
-  for (let i = 0; i <= 5; i++) { const p = lo + (hi - lo) * i / 5; line(g, 0, y(p), plotW, y(p), '#222a33'); text(g, fp(p), plotW + 5, Math.max(10, y(p) + 4)); }
-  const max = Math.max(...pr.bins);                       // volume profile
-  pr.bins.forEach((v, i) => {
-    const p = pr.lo + i * pr.step, inVA = p >= pr.val && p < pr.vah, len = v / max * plotW * 0.28;
-    rect(g, plotW - len, y(p + pr.step), len, Math.max(1, y(p) - y(p + pr.step) - 1), inVA ? '#58a6ff55' : '#8b949e33');
-  });
-  const vmax = Math.max(...cs.map(c => c.v));
-  cs.forEach((c, i) => {
-    const col = c.c >= c.o ? UP : DOWN;
-    line(g, x(i), y(c.h), x(i), y(c.l), col);
-    rect(g, x(i) - bw * 0.35, y(Math.max(c.o, c.c)), Math.max(1, bw * 0.7), Math.max(1, Math.abs(y(c.o) - y(c.c))), col);
-    rect(g, x(i) - bw * 0.35, h - 16 - c.v / vmax * 65, Math.max(1, bw * 0.7), c.v / vmax * 65, col + '88');
-  });
-  g.save(); g.beginPath(); g.rect(0, 0, plotW, priceH); g.clip();
-  const closes = candles.map(c => c.c);
-  const plot = (vals, col) => { const v = vals.slice(-n); for (let i = 1; i < n; i++) if (v[i] != null && v[i-1] != null) line(g, x(i-1), y(v[i-1]), x(i), y(v[i]), col); };
-  if ($('showEma').checked) [[20, '#58a6ff'], [50, '#d2a8ff'], [200, '#ff9e64']].forEach(([p, col]) => plot(Calc.ema(closes, p), col));
-  if ($('showBb').checked) { const bb = Calc.bollinger(closes, 20, 2); for (const k of ['mid', 'up', 'low']) plot(bb.map(b => b && b[k]), '#39c5cf99'); }
-  for (const [k, col] of [[0, GOLD], [1, '#f0b90b66'], [-1, '#f0b90b66'], [2, '#f0b90b33'], [-2, '#f0b90b33']]) {
-    for (let i = 1; i < n; i++) {
-      if (Calc.anchorStart(cs[i].t, tf) !== Calc.anchorStart(cs[i-1].t, tf)) continue;
-      line(g, x(i-1), y(vv[i-1].v + k * vv[i-1].sd), x(i), y(vv[i].v + k * vv[i].sd), col);
-    }
-  }
-  g.restore();
-  for (const [name, p, col] of [['POC', pr.poc, '#ff7b72'], ['VAH', pr.vah, BLUE], ['VAL', pr.val, BLUE]]) {
-    line(g, 0, y(p), plotW, y(p), col, [5, 4]); text(g, `${name} ${fp(p)}`, 4, y(p) - 3, col);
-  }
-  const used = [];                                       // skip labels that would overlap
-  if ($('showLevels').checked) for (const l of window.Pro?.levels() || []) {
-    if (l.price <= lo || l.price >= hi) continue;
-    line(g, 0, y(l.price), plotW, y(l.price), '#c9d1d977', [2, 4]); 
-    if (used.every(u => Math.abs(u - y(l.price)) > 11)) { used.push(y(l.price)); text(g, l.short, plotW - 4, y(l.price) - 3, '#c9d1d9', 'right'); }
-  }
-  const last = cs[n-1].c; line(g, 0, y(last), plotW, y(last), '#ffffff88', [2, 3]);
-  rect(g, plotW, y(last) - 8, right, 16, cs[n-1].c >= cs[n-1].o ? UP : DOWN); text(g, fp(last), plotW + 5, y(last) + 4, '#000');
-  const when = t => new Date(t).toLocaleString([], +tf >= 1 ? { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false } : { year: '2-digit', month: 'short', day: 'numeric' });
-  text(g, when(cs[0].t), 2, h - 3); text(g, when(cs[n-1].t), plotW, h - 3, DIM, 'right');
-  if (mouse && mouse.y < priceH && mouse.x < plotW) {
-    const i = Math.min(n - 1, Math.floor(mouse.x / bw)), c = cs[i], p = hi - mouse.y / priceH * (hi - lo);
-    line(g, mouse.x, 0, mouse.x, h - 16, '#ffffff44'); line(g, 0, mouse.y, plotW, mouse.y, '#ffffff44');
-    rect(g, plotW, mouse.y - 8, right, 16, '#30363d'); text(g, fp(p), plotW + 5, mouse.y + 4, '#fff');
-    text(g, `${when(c.t)}  O ${fp(c.o)}  H ${fp(c.h)}  L ${fp(c.l)}  C ${fp(c.c)}`, 4, 12, '#fff');
-  }
-  $('chartNote').textContent = `${Calc.anchorName(tf)} VWAP (UTC) with 1 and 2 deviation bands${vv[n-1].partial ? ', partial history' : ''} · profile of the ${n} candles shown · scroll or +/- to zoom`;
-}
-
 function sampleHeat() {
   const m = mid();
   if (m == null) return;
@@ -400,7 +345,7 @@ function drawChecks() {
   const cards = [];
   const add = (label, up, value) => cards.push(`<div class="check ${up == null ? '' : up ? 'up' : 'down'}"><span>${label}</span><b>${value}</b></div>`);
   if (candles.length) {
-    const c = candles[candles.length - 1].c, v = Calc.vwap(candles, tf).pop().v, p = Calc.profile(candles.slice(-view), 70);
+    const c = candles[candles.length - 1].c, v = Calc.vwap(candles, tf).pop().v, p = Calc.profile(candles.slice(-120), 70);
     add('Price vs VWAP', c >= v, `${c >= v ? 'Above' : 'Below'} ${((c / v - 1) * 100).toFixed(2)}%`);
     add('Volume profile', c > p.vah ? true : c < p.val ? false : null, c > p.vah ? 'Above value area' : c < p.val ? 'Below value area' : 'Inside value area');
   }
@@ -434,26 +379,6 @@ function drawLiqs() {
   $('liqs').innerHTML = liqs.slice(0, 10).map(x => `<tr><td>${clock(x.t)}</td><td class="${x.long ? 'down-t' : 'up-t'}">${x.long ? 'Long' : 'Short'}</td><td>${fp(x.p)}</td><td>${money(x.usd)}</td></tr>`).join('');
 }
 
-// RSI and MACD panes, lined up with the candles above
-function drawOsc() {
-  if (!candles.length) return;
-  const closes = candles.map(c => c.c), n = Math.min(view, candles.length);
-  for (const id of ['rsi', 'macd']) {
-    const { g, w, h } = ctx2d(id), plotW = w - 68, bw = plotW / n, x = i => (i + 0.5) * bw;
-    const path = (vals, y, col) => { for (let i = 1; i < n; i++) if (vals[i] != null && vals[i-1] != null) line(g, x(i-1), y(vals[i-1]), x(i), y(vals[i]), col); };
-    if (id === 'rsi') {
-      const r = Calc.rsi(closes, 14).slice(-n), y = v => h - v / 100 * h;
-      for (const v of [30, 50, 70]) { line(g, 0, y(v), plotW, y(v), '#444c56', [3, 3]); text(g, v, plotW + 5, y(v) + 4); }
-      path(r, y, '#d2a8ff'); text(g, `RSI(14) ${r[n-1]?.toFixed(1) ?? '–'}`, 4, 11, '#fff');
-    } else {
-      const m = Calc.macd(closes), a = m.macd.slice(-n), b = m.signal.slice(-n), d = m.hist.slice(-n);
-      const max = Math.max(...[...a, ...b, ...d].map(Math.abs)) || 1, y = v => h / 2 - v / max * (h / 2 - 3);
-      d.forEach((v, i) => rect(g, x(i) - bw * 0.35, Math.min(y(v), h / 2), Math.max(1, bw * 0.7), Math.abs(y(v) - h / 2), v >= 0 ? UP + '88' : DOWN + '88'));
-      path(a, y, BLUE); path(b, y, GOLD); text(g, 'MACD(12,26,9)', 4, 11, '#fff'); text(g, fp(a[n-1]), plotW + 5, y(a[n-1]) + 4);
-    }
-  }
-}
-
 /* ---------- controls ---------- */
 $('tfs').innerHTML = TFS.map(([i, n]) => `<button data-tf="${i}">${n}</button>`).join('');
 $('tfs').onclick = e => { if (e.target.dataset.tf) setTf(e.target.dataset.tf); };
@@ -461,6 +386,7 @@ $('mtf').onclick = e => { const r = e.target.closest('tr'); if (r) { setTf(r.dat
 $('symbol').onchange = e => openSymbol(e.target.value);
 $('symbol').onfocus = e => e.target.select();
 $('search').oninput = drawMarket;
+$('watch').onclick = e => { const r = e.target.closest('tr[data-s]'); if (r) openSymbol(r.dataset.s); };
 $('favOnly').onchange = drawMarket;
 $('marketHead').onclick = e => {
   const k = e.target.dataset.k;
@@ -477,13 +403,7 @@ $('market').onclick = e => {
   }
   openSymbol(s); scrollTo(0, 0);
 };
-$('chart').onwheel = e => { e.preventDefault(); view = Math.round(Math.min(500, Math.max(30, view * (e.deltaY > 0 ? 1.15 : 0.87)))); drawChart(); };
-$('chart').onmousemove = e => { mouse = { x: e.offsetX, y: e.offsetY }; drawChart(); };
-$('chart').onmouseleave = () => { mouse = null; drawChart(); };
 
-const zoom = f => { view = Math.round(Math.min(500, Math.max(30, view * f))); drawChart(); };
-$('zoomIn').onclick = () => zoom(0.75);
-$('zoomOut').onclick = () => zoom(1.33);
 // phones pause background tabs: reload everything on return
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastMsg > 10000) start(); });
 
@@ -492,6 +412,6 @@ start();
 loadAssets();
 loadMarket();
 setInterval(() => run(sampleHeat, drawHeader, drawChecks, drawFlow, drawLiqs, drawLiqMap), 1000);
-setInterval(() => run(drawChart, drawOsc, drawHeat, drawDepth), 500);
+setInterval(() => run(drawChart, drawHeat, drawDepth), 500);
 setInterval(() => loadMtf(session), 60000);
 setInterval(loadMarket, 10000);

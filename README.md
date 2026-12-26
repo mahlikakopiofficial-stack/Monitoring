@@ -22,6 +22,9 @@ History and order flow build only while the page is open and visible. To trade, 
 ## Workspaces
 Trade, Order flow, Positioning, Scanner, Multi-chart, Journal, or Show all. The box at the top switches between perpetuals and spot (USDT and USDC pairs). Spot has no funding, open interest or liquidations. The journal stays in the browser that recorded it.
 
+## Chart
+The main chart uses TradingView's open-source [Lightweight Charts](https://github.com/tradingview/lightweight-charts) (Apache 2.0, licence in `vendor/`). Drag to move, scroll or pinch to zoom, and use **Indicators** to turn layers on and off. Bubbles and liquidations on the chart build from when you open the page. The liquidity heatmap shows orders resting now, not their history.
+
 ## Panels
 | Panel | What it tells you | Limit |
 |---|---|---|

@@ -25,14 +25,18 @@
 <section id="checks"></section>
 
 <main>
-  <div data-tab="trade" class="card wide" id="p-chart">
-    <h2>Price, VWAP and volume profile <small id="chartNote"></small></h2>
-    <div class="tools"><button id="zoomIn">Zoom in +</button><button id="zoomOut">Zoom out −</button><label><input type="checkbox" id="showLevels" checked> Key levels</label><label><input type="checkbox" id="showEma" checked> EMA <span style="color:#58a6ff">20</span> <span style="color:#d2a8ff">50</span> <span style="color:#ff9e64">200</span></label><label><input type="checkbox" id="showBb"> Bollinger (20, 2)</label></div>
-    <canvas id="chart" height="420"></canvas>
-    <canvas id="rsi" height="90"></canvas>
-    <canvas id="macd" height="90"></canvas>
+  <div data-tab="trade" class="card full" id="chartbox">
+    <div class="bar">
+      <details><summary>Indicators ▾</summary><div id="menu"></div></details>
+      <button id="fit">Reset view</button>
+      <button id="full">Full screen</button>
+    </div>
+    <div class="layout">
+      <div class="stage"><div id="tv"></div><canvas id="over"></canvas><div id="legend"></div></div>
+      <aside><table><tbody id="watch"></tbody></table></aside>
+    </div>
   </div>
-  <div data-tab="trade" class="card">
+  <div data-tab="trade" class="card full">
     <h2>All timeframes <small>click a row to open it</small></h2>
     <table><thead><tr><th>TF</th><th>vs VWAP</th><th>EMA 20/50</th><th>vs POC</th></tr></thead><tbody id="mtf"></tbody></table>
   </div>
@@ -89,12 +93,12 @@
     <p id="oiNote"></p>
   </div>
 
-  <div data-tab="trade" class="card" id="p-levels">
+  <div data-tab="plan" class="card" id="p-levels">
     <h2>Key levels <small>UTC day and week</small></h2>
     <table><thead><tr><th>Level</th><th>Price</th><th>Distance</th></tr></thead><tbody id="levels"></tbody></table>
     <p><small id="atr"></small></p>
   </div>
-  <div data-tab="trade" class="card" id="p-risk">
+  <div data-tab="plan" class="card" id="p-risk">
     <h2>Risk calculator <small>no orders are sent</small></h2>
     <div class="form">
       <label>Balance (USDT)<input id="balance" type="number" min="0" value="1000"></label>
@@ -137,6 +141,8 @@
 </main>
 <footer>Monitoring only. No API key, no orders. Not financial advice.</footer>
 <script src="calc.js"></script>
+<script src="vendor/lightweight-charts.standalone.production.js"></script>
+<script src="chart.js"></script>
 <script src="app.js"></script>
 <script src="pro.js"></script>
 <script src="terminal.js"></script>
