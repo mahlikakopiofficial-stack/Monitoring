@@ -7,13 +7,20 @@ const MainChart = (() => {
     ['heat', 'Liquidity heatmap', 0], ['liqs', 'Real liquidations', 1], ['zones', 'Liquidation zones (estimate)', 0], ['levels', 'Key levels', 0],
     ['rsi', 'RSI 14', 1], ['macd', 'MACD', 0], ['delta', 'Delta + CVD (live)', 0]
   ];
-  let on = Object.fromEntries(OPTIONS.map(o => [o[0], !!o[2]]));
+  // two views, each remembering its own indicators
+  const FLOW_ON = ['vwap', 'profile', 'walls', 'bubbles', 'liqs', 'delta'];
+  let mode = 'flow', on = {};
+  const loadOn = () => {
+    on = Object.fromEntries(OPTIONS.map(o => [o[0], mode === 'flow' ? FLOW_ON.includes(o[0]) : !!o[2]]));
+    try { Object.assign(on, JSON.parse(store('indicators-' + mode) || '{}')); } catch {}
+  };
   let chart, candle, series = {}, lines = [], lineKey = '', markers, dataKey = '', builtKey = '', hover = null;
   const el = id => document.getElementById(id);
   const local = t => t / 1000 - new Date(t).getTimezoneOffset() * 60;    // show your own time zone
 
   function create() {
-    try { Object.assign(on, JSON.parse(store('indicators') || '{}')); } catch {}
+    mode = store('chartMode') === 'candles' ? 'candles' : 'flow';
+    loadOn();
     chart = L.createChart(el('tv'), {
       autoSize: true,
       layout: { background: { color: '#131722' }, textColor: '#b2b5be', panes: { separatorColor: '#2a2e39' } },
@@ -26,15 +33,27 @@ const MainChart = (() => {
     markers = L.createSeriesMarkers(candle, []);
     chart.subscribeCrosshairMove(p => { hover = p.time ?? null; legend(); });
     chart.timeScale().subscribeVisibleLogicalRangeChange(() => requestAnimationFrame(overlay));
-    el('menu').innerHTML = OPTIONS.map(([k, n]) => `<label><input type="checkbox" data-k="${k}" ${on[k] ? 'checked' : ''}> ${n}</label>`).join('');
-    el('menu').onchange = e => { on[e.target.dataset.k] = e.target.checked; store('indicators', JSON.stringify(on)); builtKey = ''; dataKey = ''; drawChart(); };
+    const menu = () => el('menu').innerHTML = OPTIONS.map(([k, n]) => `<label><input type="checkbox" data-k="${k}" ${on[k] ? 'checked' : ''}> ${n}</label>`).join('');
+    const setMode = next => {
+      mode = next; store('chartMode', mode); loadOn(); menu(); builtKey = ''; dataKey = '';
+      for (const b of el('modes').children) b.classList.toggle('on', b.dataset.mode === mode);
+      drawChart();
+    };
+    menu();
+    for (const b of el('modes').children) b.classList.toggle('on', b.dataset.mode === mode);
+    el('modes').onclick = e => { if (e.target.dataset.mode) setMode(e.target.dataset.mode); };
+    el('bubbleSize').innerHTML = el('minTrade').innerHTML;
+    el('minTrade').value = el('bubbleSize').value = store('bubble') || '50000';
+    el('bubbleSize').onchange = el('minTrade').onchange = e => { el('minTrade').value = el('bubbleSize').value = e.target.value; store('bubble', e.target.value); overlay(); };
+    el('menu').onchange = e => { on[e.target.dataset.k] = e.target.checked; store('indicators-' + mode, JSON.stringify(on)); builtKey = ''; dataKey = ''; drawChart(); };
     el('fit').onclick = () => { chart.timeScale().resetTimeScale(); chart.priceScale('right').applyOptions({ autoScale: true }); };
-    el('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : el('chartbox').requestFullscreen?.();
+    // iPhone Safari has no element full screen, so fill the page with CSS instead
+    el('full').onclick = () => el('full').textContent = el('chartbox').classList.toggle('max') ? 'Exit full screen' : 'Full screen';
   }
 
   // (re)create indicator series when the menu changes
   function build() {
-    const key = JSON.stringify(on);
+    const key = mode + JSON.stringify(on);
     if (key === builtKey) return;
     builtKey = key;
     for (const s of Object.values(series)) chart.removeSeries(s);
@@ -50,8 +69,12 @@ const MainChart = (() => {
     let pane = 1;
     if (on.rsi) { const s = ln('rsi', '#ab47bc', pane++); for (const price of [70, 30]) s.createPriceLine({ price, color: '#787b86', lineStyle: 2, lineWidth: 1, axisLabelVisible: false }); }
     if (on.macd) { add('hist', L.HistogramSeries, {}, pane); ln('macd', '#2962ff', pane); ln('signal', '#ff9800', pane++); }
-    if (on.delta) { add('delta', L.HistogramSeries, { priceFormat: { type: 'volume' } }, pane); add('cvd', L.LineSeries, { color: '#58a6ff', priceScaleId: 'left', priceFormat: { type: 'volume' } }, pane); }
+    if (on.delta) { add('delta', L.HistogramSeries, { priceFormat: { type: 'volume' } }, pane); add('cvd', L.LineSeries, { color: '#58a6ff', priceScaleId: 'cvd', priceFormat: { type: 'volume' } }, pane); }
     chart.panes().forEach((p, i) => p.setStretchFactor(i ? 1 : 4));
+    // in order flow view the candles are drawn by us, together with their numbers
+    const flow = mode === 'flow', none = 'rgba(0,0,0,0)';
+    candle.applyOptions({ upColor: flow ? none : '#089981', downColor: flow ? none : '#f23645', wickUpColor: flow ? none : '#089981', wickDownColor: flow ? none : '#f23645' });
+    chart.priceScale('right').applyOptions({ scaleMargins: { top: flow ? 0.2 : 0.14, bottom: flow ? 0.14 : 0.08 } });
   }
 
   const point = (c, v) => v == null || !isFinite(v) ? { time: local(c.t) } : { time: local(c.t), value: v };
@@ -77,15 +100,11 @@ const MainChart = (() => {
       out.hist = candles.map((c, i) => ({ time: local(c.t), value: m.hist[i], color: m.hist[i] >= 0 ? '#08998199' : '#f2364599' }));
     }
     if (series.delta) {
-      // only candles that have trades collected since the page was opened
-      const by = new Map(); let i = 0, cvd = 0;
-      for (const [s, v] of [...seconds].sort((a, b) => a[0] - b[0])) {
-        const t = s * 1000;
-        while (i < candles.length - 1 && candles[i + 1].t <= t) i++;
-        if (candles.length && t >= candles[i].t) by.set(i, (by.get(i) || 0) + v.buy - v.sell);
-      }
-      out.delta = candles.map((c, j) => by.has(j) ? { time: local(c.t), value: by.get(j), color: by.get(j) >= 0 ? '#089981' : '#f23645' } : { time: local(c.t) });
-      out.cvd = candles.map((c, j) => by.has(j) ? { time: local(c.t), value: cvd += by.get(j) } : { time: local(c.t) });
+      // the same per-candle numbers as the order flow view; empty where nothing was collected
+      let cvd = 0;
+      const flow = candles.map((c, i) => { const f = FlowData.candle(c.t, endOf(i)); return f?.cells.size ? f : null; });
+      out.delta = candles.map((c, i) => flow[i] ? { time: local(c.t), value: flow[i].delta, color: flow[i].delta >= 0 ? '#089981' : '#f23645' } : { time: local(c.t) });
+      out.cvd = candles.map((c, i) => flow[i] ? { time: local(c.t), value: cvd += flow[i].delta } : { time: local(c.t) });
     }
     return out;
   }
@@ -93,7 +112,7 @@ const MainChart = (() => {
   function priceLines() {
     const want = [];
     const m = mid();
-    if (on.walls && m != null) for (const [side, color, name] of [[book.b, '#089981', 'Buy wall'], [book.a, '#f23645', 'Sell wall']]) {
+    if (on.walls && mode !== 'flow' && m != null) for (const [side, color, name] of [[book.b, '#089981', 'Buy wall'], [book.a, '#f23645', 'Sell wall']]) {
       [...side].map(([p, q]) => [p, p * q]).sort((a, b) => b[1] - a[1]).slice(0, 2)
         .forEach(([p, usd]) => want.push({ price: p, color, title: `${name} ${money(usd)}`, lineStyle: 0, lineWidth: Math.min(4, 1 + Math.floor(usd / 1e6)) }));
     }
@@ -138,34 +157,133 @@ const MainChart = (() => {
     if (on.profile) {
       const p = visibleProfile(), max = p && Math.max(...p.bins);
       if (max) p.bins.forEach((v, i) => {
-        const lo = p.lo + i * p.step, len = v / max * plotW * 0.22;
-        bar(lo, lo + p.step, plotW - len, len, lo >= p.val && lo < p.vah ? 'rgba(41,98,255,.30)' : 'rgba(120,123,134,.22)');
+        const lo = p.lo + i * p.step, len = v / max * plotW * (mode === 'flow' ? 0.16 : 0.22);
+        bar(lo, lo + p.step, mode === 'flow' ? 0 : plotW - len, len, lo >= p.val && lo < p.vah ? 'rgba(41,98,255,.30)' : 'rgba(120,123,134,.22)');
       });
     }
     if (on.zones && cat === 'linear') {
       const z = Calc.liqZones(candles.slice(-500)), max = Math.max(1, ...z.map(x => x.w)), half = candles.at(-1).c * 0.0015;
       for (const x of z) bar(x.price - half, x.price + half, 0, x.w / max * plotW * 0.18, x.side === 'long' ? 'rgba(8,153,129,.35)' : 'rgba(242,54,69,.35)');
     }
+    if (mode === 'flow') footprint(g, plotW, plotH, y);
     if (on.bubbles) {
       // one bubble per candle, price row and side, so the chart stays readable
       const min = +el('minTrade').value, groups = new Map(), step = candles.at(-1).c * 0.0005;
       let i = 0;
-      for (const t of trades) {
+      for (const t of FlowData.big) {
+        if (t.t < candles[0].t) continue;
         if (t.usd < min) continue;
         while (i < candles.length - 1 && candles[i + 1].t <= t.t) i++;
         while (i > 0 && candles[i].t > t.t) i--;
         const k = `${i}|${Math.floor(t.p / step)}|${t.buy}`, cur = groups.get(k) || { i, p: t.p, buy: t.buy, usd: 0 };
         cur.usd += t.usd; groups.set(k, cur);
       }
+      const biggest = new Map();
+      for (const b of groups.values()) biggest.set(b.i, Math.max(b.usd, biggest.get(b.i) || 0));
       for (const b of groups.values()) {
-        const x = chart.timeScale().timeToCoordinate(local(candles[b.i].t)), py = y(b.p);
+        let x = chart.timeScale().timeToCoordinate(local(candles[b.i].t));
+        const py = y(b.p);
         if (x == null || py == null) continue;
-        g.beginPath(); g.arc(x, py, Math.min(22, 3 + Math.sqrt(b.usd / min) * 2), 0, 7);
+        if (mode === 'flow') x -= spacing() * 0.43;                        // on the candle, clear of the numbers
+        const radius = mode === 'flow' ? Math.min(11, 3 + Math.sqrt(b.usd / min)) : Math.min(22, 3 + Math.sqrt(b.usd / min) * 2);
+        g.beginPath(); g.arc(x, py, radius, 0, 7);
         g.fillStyle = b.buy ? 'rgba(8,153,129,.45)' : 'rgba(242,54,69,.45)'; g.fill();
         g.strokeStyle = b.buy ? '#089981' : '#f23645'; g.stroke();
+        if (b.usd >= min * 2 && b.usd === biggest.get(b.i)) label(g, money(b.usd), x, py - radius - 3, '#fff', 'center');
       }
     }
     g.restore();
+  }
+
+  const spacing = () => chart.timeScale().options().barSpacing;
+  const short = v => v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(v >= 1e4 ? 0 : 1) + 'k' : v.toFixed(0);
+  const label = (g, s, x, y, color, align = 'left', bold) => { g.font = `${bold ? 'bold ' : ''}10px system-ui`; g.fillStyle = color; g.textAlign = align; g.fillText(s, x, y); };
+  const endOf = i => candles[i + 1]?.t ?? Infinity;
+
+  // price rows of at least 13 pixels, as multiples of the collected price step
+  function rowSize(y) {
+    const fine = FlowData.fine, px = candles.at(-1).c;
+    if (!fine) return null;
+    const a = y(px), b = y(px + fine * 100);
+    if (a == null || b == null || a === b) return null;
+    const need = 13 / (Math.abs(a - b) / 100);
+    const mult = need <= 1 ? 1 : Math.round(Calc.niceStep(need));
+    return { fine, mult, step: fine * mult };
+  }
+  const group = (cells, mult) => {
+    const rows = new Map();
+    for (const [k, [s, b]] of cells) {
+      const r = Math.floor(k / mult), c = rows.get(r) || [0, 0];
+      c[0] += s; c[1] += b; rows.set(r, c);
+    }
+    return rows;
+  };
+
+  // each candle with its own order flow and the biggest resting orders seen while it formed
+  function footprint(g, plotW, plotH, y) {
+    const bw = spacing(), size = rowSize(y), numbers = bw >= 64;
+    const range = chart.timeScale().getVisibleLogicalRange();
+    if (!range) return;
+    for (let i = Math.max(0, Math.floor(range.from)); i <= Math.min(candles.length - 1, Math.ceil(range.to)); i++) {
+      const c = candles[i], x = chart.timeScale().timeToCoordinate(local(c.t));
+      if (x == null) continue;
+      const f = FlowData.candle(c.t, endOf(i)), col = c.c >= c.o ? '#089981' : '#f23645';
+      const hasCells = f && f.cells.size && size && bw >= 14;
+      const cx = hasCells ? x - bw * 0.43 : x, body = hasCells ? Math.max(3, bw * 0.06) : Math.max(1, bw * 0.6);
+      g.fillStyle = col;
+      g.fillRect(cx - 0.5, y(c.h), 1, Math.max(1, y(c.l) - y(c.h)));
+      g.fillRect(cx - body / 2, y(Math.max(c.o, c.c)), body, Math.max(1, Math.abs(y(c.o) - y(c.c))));
+      if (!f) continue;
+      const left = x - bw * 0.37, width = bw * 0.83;
+      if (hasCells) {
+        const rows = group(f.cells, size.mult), max = Math.max(1, ...[...rows.values()].map(v => v[0] + v[1]));
+        for (const [r, [sell, buy]] of rows) {
+          const top = y((r + 1) * size.step), bottom = y(r * size.step);
+          if (top == null || bottom == null) continue;
+          const h = Math.max(1, bottom - top - 1), total = sell + buy;
+          g.fillStyle = (buy >= sell ? 'rgba(8,153,129,' : 'rgba(242,54,69,') + (0.14 + 0.5 * total / max) + ')';
+          g.fillRect(left, top, numbers ? width : width * total / max, h);
+          if (total === max) { g.strokeStyle = '#f0b90b'; g.strokeRect(left + 0.5, top + 0.5, (numbers ? width : width * total / max) - 1, h - 1); }
+          if (numbers && h >= 9) {
+            const hot = total > max * 0.25 && Math.max(sell, buy) >= 3 * Math.min(sell, buy);
+            label(g, `${short(sell)} × ${short(buy)}`, left + width / 2, top + h / 2 + 3.5, hot ? '#ffd54f' : '#e6edf3', 'center', hot);
+          }
+        }
+      }
+      if (on.walls) for (const [wall, color] of [[f.bid, '#00e5a8'], [f.ask, '#ff5c6c']]) {
+        if (!wall) continue;
+        const wy = y(wall.p);
+        if (wy == null) continue;
+        g.fillStyle = color; g.fillRect(x - bw * 0.45, wy - 1.5, bw * 0.9, 3);
+        if (numbers) label(g, money(wall.usd), x + bw * 0.45, wy - 4, color, 'right', true);
+      }
+      if (bw >= 44 && f.cells.size) {
+        label(g, `Δ ${f.delta >= 0 ? '+' : '-'}${short(Math.abs(f.delta))}${f.partial ? '*' : ''}`, x, plotH - 16, f.delta >= 0 ? '#22ab94' : '#f7525f', 'center', true);
+        label(g, `V ${short(f.buy + f.sell)}`, x, plotH - 4, '#9598a1', 'center');
+      }
+    }
+    ladder(g, plotW, y, bw, size);
+  }
+
+  // orders waiting right now, beside the newest candle
+  function ladder(g, plotW, y, bw, size) {
+    const x = chart.timeScale().timeToCoordinate(local(candles.at(-1).t));
+    if (!on.walls || !size || x == null) return;
+    const left = x + bw * 0.55, width = Math.min(plotW - left - 2, bw * 1.5);
+    if (width < 20) return;
+    const rows = new Map();
+    for (const [side, buy] of [[book.b, 1], [book.a, 0]]) for (const [p, q] of side) {
+      const r = Math.floor(p / size.step), c = rows.get(r) || { usd: 0, buy };
+      c.usd += p * q; rows.set(r, c);
+    }
+    const shown = [...rows].filter(([r]) => { const py = y(r * size.step); return py != null && py > 0 && py < chart.panes()[0].getHeight(); });
+    const max = Math.max(1, ...shown.map(([, v]) => v.usd));
+    for (const [r, v] of shown) {
+      const top = y((r + 1) * size.step), h = Math.max(1, y(r * size.step) - top - 1);
+      g.fillStyle = v.buy ? 'rgba(0,229,168,.35)' : 'rgba(255,92,108,.35)';
+      g.fillRect(left, top, width * v.usd / max, h);
+      if (v.usd > max * 0.45 && h >= 9) label(g, short(v.usd), left + 2, top + h / 2 + 3.5, '#fff');
+    }
   }
 
   function legend() {
@@ -179,7 +297,14 @@ const MainChart = (() => {
       if (v != null) parts.push(`<span style="color:${color}">${name} ${k === 'rsi' ? v.toFixed(1) : fp(v)}</span>`);
     }
     el('legend').innerHTML = `<b>${symbol}</b> · ${TFS.find(t => t[0] === tf)[1]} · Bybit ${cat === 'spot' ? 'spot' : 'perpetual'}<br>
-      O <i style="color:${col}">${fp(c.o)}</i> H <i style="color:${col}">${fp(c.h)}</i> L <i style="color:${col}">${fp(c.l)}</i> C <i style="color:${col}">${fp(c.c)} (${ch >= 0 ? '+' : ''}${ch.toFixed(2)}%)</i><br>${parts.join(' ')}`;
+      O <i style="color:${col}">${fp(c.o)}</i> H <i style="color:${col}">${fp(c.h)}</i> L <i style="color:${col}">${fp(c.l)}</i> C <i style="color:${col}">${fp(c.c)} (${ch >= 0 ? '+' : ''}${ch.toFixed(2)}%)</i><br>${parts.join(' ')}${flowText(i)}`;
+  }
+
+  function flowText(i) {
+    if (mode !== 'flow') return '';
+    const f = FlowData.candle(candles[i].t, endOf(i));
+    if (!f) return '<br>No order flow for this candle: it is collected only while the page is open.';
+    return `<br>Buy <i style="color:#089981">${money(f.buy)}</i> Sell <i style="color:#f23645">${money(f.sell)}</i> Δ <i style="color:${f.delta >= 0 ? '#089981' : '#f23645'}">${money(f.delta)}</i>${f.partial ? ' · * part of this candle' : ''}`;
   }
 
   function markLiquidations() {
@@ -206,15 +331,19 @@ const MainChart = (() => {
     const d = dp(candles.at(-1).c);
     candle.applyOptions({ priceFormat: { type: 'price', precision: d, minMove: 10 ** -d } });
     const bars = candles.map(c => ({ time: local(c.t), open: c.o, high: c.h, low: c.l, close: c.c })), vals = values();
-    const fresh = key !== dataKey || series.delta;
+    const fresh = key !== dataKey;
     if (fresh) {
       candle.setData(bars);
       for (const [k, s] of Object.entries(series)) s.setData(vals[k] || []);
-      if (key !== dataKey) { chart.timeScale().resetTimeScale(); chart.priceScale('right').applyOptions({ autoScale: true }); }
+      chart.timeScale().resetTimeScale(); chart.priceScale('right').applyOptions({ autoScale: true });
+      if (mode === 'flow') chart.timeScale().applyOptions({ barSpacing: el('tv').clientWidth < 700 ? 74 : 104, rightOffset: 2 });
+      else chart.timeScale().applyOptions({ barSpacing: 6, rightOffset: 8 });
+      chart.timeScale().scrollToRealTime();
       dataKey = key;
     } else {
       // update only the last bars so your scroll and zoom stay put
       const last = candle.data().at(-1)?.time;
+      for (const k of ['delta', 'cvd']) series[k]?.setData(vals[k]);      // older candles can change
       for (const b of bars.slice(-3)) if (b.time >= last) candle.update(b);
       for (const [k, s] of Object.entries(series)) for (const p of (vals[k] || []).slice(-3)) if (p.time >= last) s.update(p);
     }

@@ -13,6 +13,7 @@ function reset() {
   book = { b: new Map(), a: new Map() };
   trades = []; seconds = new Map(); heat = []; liqs = []; ticker = {}; mtf = {}; candles = [];
   startedAt = Date.now();
+  FlowData.reset();
 }
 
 /* ---------- formatting ---------- */
@@ -41,7 +42,9 @@ const klinePage = async (s, i, end) => (await get(`kline?category=${cat}&symbol=
 // 1m needs two pages: a full UTC day is 1440 candles and VWAP starts at 00:00.
 async function klines(s, i) {
   const c = await klinePage(s, i);
-  return i === '1' && c.length === 1000 ? [...await klinePage(s, i, c[0].t - 1), ...c] : c;
+  if (i !== '1' || c.length !== 1000) return c;
+  // the chart needs strictly increasing times, so keep only candles older than the first page
+  return [...(await klinePage(s, i, c[0].t - 1)).filter(k => k.t < c[0].t), ...c];
 }
 
 function showError(msg) { $('error').hidden = !msg; $('error').textContent = msg || ''; }
@@ -89,6 +92,9 @@ function connect(mine) {
     const args = [`orderbook.1000.${symbol}`, `publicTrade.${symbol}`, `tickers.${symbol}`, `kline.${tf}.${symbol}`];
     if (cat === 'linear') args.push(`allLiquidation.${symbol}`);
     sock.send(JSON.stringify({ op: 'subscribe', args }));
+    get(`recent-trade?category=${cat}&symbol=${symbol}&limit=${cat === 'spot' ? 60 : 1000}`).then(r => {
+      if (mine === session) FlowData.backfill(r.list.map(x => ({ t: +x.time, p: +x.price, v: +x.size, buy: x.side === 'Buy' })).sort((a, b) => a.t - b.t));
+    }).catch(() => {});
     ping = setInterval(() => sock.send('{"op":"ping"}'), 20000);
   };
   sock.onmessage = e => {
@@ -98,7 +104,7 @@ function connect(mine) {
     if (!m.topic) return;
     lastMsg = Date.now();
     if (m.topic.startsWith('orderbook')) Calc.applyBook(book, m.type, m.data);
-    else if (m.topic.startsWith('publicTrade')) m.data.forEach(addTrade);
+    else if (m.topic.startsWith('publicTrade')) { m.data.forEach(addTrade); FlowData.live(m.data.map(x => ({ t: +x.T, p: +x.p, v: +x.v, buy: x.S === 'Buy' }))); }
     else if (m.topic.startsWith('tickers')) Object.assign(ticker, m.data);
     else if (m.topic.startsWith('allLiquidation')) for (const x of m.data) {
       liqs.unshift({ t: x.T, long: x.S === 'Buy', p: +x.p, usd: +x.v * +x.p });
@@ -113,6 +119,7 @@ function connect(mine) {
   };
   sock.onclose = () => {
     clearInterval(ping);
+    if (mine === session) FlowData.gap();
     if (mine === session && sock === ws) setTimeout(() => {
       if (mine !== session || sock !== ws) return;
       book = { b: new Map(), a: new Map() };
@@ -227,6 +234,11 @@ function mid() {
 function sampleHeat() {
   const m = mid();
   if (m == null) return;
+  for (const [name, side] of [['bid', book.b], ['ask', book.a]]) {       // biggest wall within 1%
+    let price = 0, usd = 0;
+    for (const [p, q] of side) if (p * q > usd && Math.abs(p / m - 1) <= 0.01) { price = p; usd = p * q; }
+    if (usd) FlowData.wall(name, price, usd);
+  }
   heat.push({ t: Date.now(), m, levels: [...book.b, ...book.a].map(([p, s]) => [p, p * s]) });
   if (heat.length > 600) heat.shift();                    // about 10 minutes
   const cut = Date.now() - 600000;
@@ -408,6 +420,10 @@ $('market').onclick = e => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastMsg > 10000) start(); });
 
 const run = (...fns) => fns.forEach(f => { try { f(); } catch (e) { console.error(f.name, e); } });
+// keep the phone or laptop screen awake while monitoring, where the browser allows it
+const awake = () => { if (!document.hidden) navigator.wakeLock?.request('screen').catch(() => {}); };
+document.addEventListener('visibilitychange', awake);
+awake();
 start();
 loadAssets();
 loadMarket();

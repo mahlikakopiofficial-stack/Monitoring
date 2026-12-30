@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Monitor">
 <title>Bybit Monitor</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -27,7 +30,9 @@
 <main>
   <div data-tab="trade" class="card full" id="chartbox">
     <div class="bar">
+      <div id="modes"><button data-mode="flow">Order flow</button><button data-mode="candles">Candles</button></div>
       <details><summary>Indicators ▾</summary><div id="menu"></div></details>
+      <label class="size">Big orders <select id="bubbleSize"></select></label>
       <button id="fit">Reset view</button>
       <button id="full">Full screen</button>
     </div>
@@ -142,6 +147,7 @@
 <footer>Monitoring only. No API key, no orders. Not financial advice.</footer>
 <script src="calc.js"></script>
 <script src="vendor/lightweight-charts.standalone.production.js"></script>
+<script src="flow.js"></script>
 <script src="chart.js"></script>
 <script src="app.js"></script>
 <script src="pro.js"></script>

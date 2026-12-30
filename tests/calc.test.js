@@ -43,3 +43,13 @@ test('rsi and bollinger basics', () => {
   assert.equal(C.rsi(new Array(30).fill(5), 14)[29], 50);
   assert.deepEqual(C.bollinger(new Array(20).fill(5))[19], { mid: 5, up: 5, low: 5 });
 });
+test('candle order flow is built from minute buckets and flags partial candles', () => {
+  const cells = new Map(); C.addCell(cells, 100.4, 1, 5, true); C.addCell(cells, 100.6, 1, 3, false);
+  assert.deepEqual(cells.get(100), [3, 5]);
+  const m = x => ({ cells: x, bid: { p: 99, usd: 7 }, ask: null });
+  const d = { since: 30000, gaps: [], gapFrom: null, minutes: new Map([[0, m(cells)], [1, m(cells)], [5, m(cells)]]) };
+  const first = C.candleFlow(d, 0, 300000);
+  assert.equal(first.buy, 10); assert.equal(first.delta, 4); assert.equal(first.partial, true);
+  assert.equal(C.candleFlow(d, 300000, 600000).partial, false);
+  assert.equal(C.candleFlow(d, 600000, 900000), null);
+});

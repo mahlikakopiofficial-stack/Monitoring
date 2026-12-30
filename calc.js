@@ -144,6 +144,33 @@ const Calc = {
       nearLiq: dist / entry >= 1 / leverage - 0.01
     };
   },
+  niceStep(raw) {
+    const mag = 10 ** Math.floor(Math.log10(raw));
+    return [1, 2, 5, 10].find(m => m * mag >= raw * 0.999) * mag;
+  },
+  addCell(cells, price, step, usd, buy) {
+    const k = Math.floor(price / step + 1e-6), c = cells.get(k) || [0, 0];     // [sell, buy]
+    c[buy ? 1 : 0] += usd; cells.set(k, c);
+  },
+  // Everything collected between t0 and t1. partial = part of that period was not watched.
+  candleFlow(d, t0, t1) {
+    if (d.since == null || t1 <= d.since) return null;
+    const cells = new Map();
+    let buy = 0, sell = 0, bid = null, ask = null;
+    for (let k = Math.floor(Math.max(t0, d.since - 60000) / 60000); k * 60000 < t1; k++) {
+      const m = d.minutes.get(k);
+      if (!m || k * 60000 < t0) continue;
+      for (const [p, [s, b]] of m.cells) {
+        const c = cells.get(p) || [0, 0];
+        c[0] += s; c[1] += b; cells.set(p, c); sell += s; buy += b;
+      }
+      if (m.bid && (!bid || m.bid.usd > bid.usd)) bid = m.bid;
+      if (m.ask && (!ask || m.ask.usd > ask.usd)) ask = m.ask;
+    }
+    if (!cells.size && !bid && !ask) return null;
+    const partial = t0 < d.since || d.gaps.some(([a, b]) => a < t1 && b > t0) || (d.gapFrom != null && d.gapFrom < t1);
+    return { cells, buy, sell, delta: buy - sell, bid, ask, partial };
+  },
   // Local order book from Bybit snapshot + delta messages.
   applyBook(book, type, data) {
     if (type === 'snapshot') { book.b = new Map(); book.a = new Map(); }
