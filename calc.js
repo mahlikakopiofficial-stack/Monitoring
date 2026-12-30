@@ -152,6 +152,18 @@ const Calc = {
     const k = Math.floor(price / step + 1e-6), c = cells.get(k) || [0, 0];     // [sell, buy]
     c[buy ? 1 : 0] += usd; cells.set(k, c);
   },
+  // Volume by price row, estimated from smaller candles: each one is spread over its own range.
+  rangeProfile(cs, step) {
+    const rows = new Map();
+    for (const c of cs) {
+      const usd = c.q || c.v * (c.h + c.l + c.c) / 3, a = Math.floor(c.l / step), b = Math.floor(c.h / step);
+      for (let r = a; r <= b; r++) {
+        const share = c.h > c.l ? Math.max(0, Math.min(c.h, (r + 1) * step) - Math.max(c.l, r * step)) / (c.h - c.l) : 1;
+        if (share > 0) rows.set(r, (rows.get(r) || 0) + usd * share);
+      }
+    }
+    return rows;
+  },
   // Everything collected between t0 and t1. partial = part of that period was not watched.
   candleFlow(d, t0, t1) {
     if (d.since == null || t1 <= d.since) return null;

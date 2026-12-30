@@ -200,10 +200,30 @@ const MainChart = (() => {
   const label = (g, s, x, y, color, align = 'left', bold) => { g.font = `${bold ? 'bold ' : ''}10px system-ui`; g.fillStyle = color; g.textAlign = align; g.fillText(s, x, y); };
   const endOf = i => candles[i + 1]?.t ?? Infinity;
 
+  // smaller candles used to estimate the profile inside candles that had no trades collected
+  const LOWER = { 3: '1', 5: '1', 15: '1', 30: '1', 60: '5', 120: '5', 240: '5', 360: '60', 720: '60', D: '60', W: 'D', M: 'D' };
+  let small = [], smallKey = '', smallAt = 0;
+  function loadSmall() {
+    const low = LOWER[tf], key = `${cat}|${symbol}|${tf}`;
+    if (key !== smallKey) { smallKey = key; small = []; smallAt = 0; }
+    if (!low || Date.now() - smallAt < 60000) return;
+    smallAt = Date.now();
+    klinePage(symbol, low).then(k => { if (key === smallKey) { small = k; overlay(); } }).catch(() => {});
+  }
+  // the smaller candles inside candle i, only if they cover it from its start
+  function partsOf(i) {
+    const from = candles[i].t, to = endOf(i);
+    if (!small.length || small[0].t > from) return [];
+    let a = 0, b = small.length;
+    while (a < b) { const m = (a + b) >> 1; if (small[m].t < from) a = m + 1; else b = m; }
+    const out = [];
+    while (a < small.length && small[a].t < to) out.push(small[a++]);
+    return out;
+  }
+
   // price rows of at least 13 pixels, as multiples of the collected price step
   function rowSize(y) {
-    const fine = FlowData.fine, px = candles.at(-1).c;
-    if (!fine) return null;
+    const px = candles.at(-1).c, fine = FlowData.fine || Calc.niceStep(px * 0.00002);
     const a = y(px), b = y(px + fine * 100);
     if (a == null || b == null || a === b) return null;
     const need = 13 / (Math.abs(a - b) / 100);
@@ -228,28 +248,41 @@ const MainChart = (() => {
       const c = candles[i], x = chart.timeScale().timeToCoordinate(local(c.t));
       if (x == null) continue;
       const f = FlowData.candle(c.t, endOf(i)), col = c.c >= c.o ? '#089981' : '#f23645';
-      const hasCells = f && f.cells.size && size && bw >= 14;
-      const cx = hasCells ? x - bw * 0.43 : x, body = hasCells ? Math.max(3, bw * 0.06) : Math.max(1, bw * 0.6);
+      // real trades where collected, otherwise the estimate from smaller candles
+      const live = f && f.cells.size && size ? group(f.cells, size.mult) : null;
+      const est = !live && size ? Calc.rangeProfile(partsOf(i), size.step) : null;
+      const rows = live || (est?.size ? new Map([...est].map(([r, v]) => [r, [v, 0]])) : null);
+      const filled = rows && bw >= 14;
+      const cx = filled ? x - bw * 0.43 : x, body = filled ? Math.max(3, bw * 0.06) : Math.max(1, bw * 0.6);
       g.fillStyle = col;
       g.fillRect(cx - 0.5, y(c.h), 1, Math.max(1, y(c.l) - y(c.h)));
       g.fillRect(cx - body / 2, y(Math.max(c.o, c.c)), body, Math.max(1, Math.abs(y(c.o) - y(c.c))));
-      if (!f) continue;
       const left = x - bw * 0.37, width = bw * 0.83;
-      if (hasCells) {
-        const rows = group(f.cells, size.mult), max = Math.max(1, ...[...rows.values()].map(v => v[0] + v[1]));
+      if (filled) {
+        // the candle's own volume profile: bar length = volume traded at that price
+        const totals = [...rows.values()].map(v => v[0] + v[1]), max = Math.max(1e-9, ...totals), sum = totals.reduce((a, b) => a + b, 0);
         for (const [r, [sell, buy]] of rows) {
           const top = y((r + 1) * size.step), bottom = y(r * size.step);
           if (top == null || bottom == null) continue;
-          const h = Math.max(1, bottom - top - 1), total = sell + buy;
-          g.fillStyle = (buy >= sell ? 'rgba(8,153,129,' : 'rgba(242,54,69,') + (0.14 + 0.5 * total / max) + ')';
-          g.fillRect(left, top, numbers ? width : width * total / max, h);
-          if (total === max) { g.strokeStyle = '#f0b90b'; g.strokeRect(left + 0.5, top + 0.5, (numbers ? width : width * total / max) - 1, h - 1); }
+          const h = Math.max(1, bottom - top - 1), total = sell + buy, len = width * total / max;
+          g.fillStyle = 'rgba(120,123,134,.12)'; g.fillRect(left, top, width, h);
+          if (live) {
+            const sellLen = len * sell / (total || 1);
+            g.fillStyle = 'rgba(242,54,69,.60)'; g.fillRect(left, top, sellLen, h);
+            g.fillStyle = 'rgba(8,153,129,.60)'; g.fillRect(left + sellLen, top, len - sellLen, h);
+          } else { g.fillStyle = 'rgba(91,129,200,.45)'; g.fillRect(left, top, len, h); }
+          if (total === max) { g.strokeStyle = '#f0b90b'; g.strokeRect(left + 0.5, top + 0.5, width - 1, h - 1); }
           if (numbers && h >= 9) {
-            const hot = total > max * 0.25 && Math.max(sell, buy) >= 3 * Math.min(sell, buy);
-            label(g, `${short(sell)} × ${short(buy)}`, left + width / 2, top + h / 2 + 3.5, hot ? '#ffd54f' : '#e6edf3', 'center', hot);
+            const hot = live && total > max * 0.25 && Math.max(sell, buy) >= 3 * Math.min(sell, buy);
+            label(g, live ? `${short(sell)} × ${short(buy)}` : short(total), left + width / 2, top + h / 2 + 3.5, hot ? '#ffd54f' : '#e6edf3', 'center', hot);
           }
         }
+        if (bw >= 44 && !live) {
+          label(g, 'est.', x, plotH - 16, '#7f9bd1', 'center', true);
+          label(g, `V ${short(sum)}`, x, plotH - 4, '#9598a1', 'center');
+        }
       }
+      if (!f) continue;
       if (on.walls) for (const [wall, color] of [[f.bid, '#00e5a8'], [f.ask, '#ff5c6c']]) {
         if (!wall) continue;
         const wy = y(wall.p);
@@ -303,7 +336,8 @@ const MainChart = (() => {
   function flowText(i) {
     if (mode !== 'flow') return '';
     const f = FlowData.candle(candles[i].t, endOf(i));
-    if (!f) return '<br>No order flow for this candle: it is collected only while the page is open.';
+    if (!f) return partsOf(i).length ? `<br>Profile estimated from ${TFS.find(t => t[0] === LOWER[tf])[1]} candles. Buy and sell split not available for past candles.`
+      : tf === '1' ? '<br>No past profile on 1m. Choose 5m or higher to fill older candles.' : '<br>No profile data this far back.';
     return `<br>Buy <i style="color:#089981">${money(f.buy)}</i> Sell <i style="color:#f23645">${money(f.sell)}</i> Δ <i style="color:${f.delta >= 0 ? '#089981' : '#f23645'}">${money(f.delta)}</i>${f.partial ? ' · * part of this candle' : ''}`;
   }
 
@@ -347,6 +381,7 @@ const MainChart = (() => {
       for (const b of bars.slice(-3)) if (b.time >= last) candle.update(b);
       for (const [k, s] of Object.entries(series)) for (const p of (vals[k] || []).slice(-3)) if (p.time >= last) s.update(p);
     }
+    if (mode === 'flow') loadSmall();
     priceLines(); markLiquidations(); legend(); overlay();
   }
   return { draw };

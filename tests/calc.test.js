@@ -53,3 +53,7 @@ test('candle order flow is built from minute buckets and flags partial candles',
   assert.equal(C.candleFlow(d, 300000, 600000).partial, false);
   assert.equal(C.candleFlow(d, 600000, 900000), null);
 });
+test('estimated candle profile keeps total volume and follows each range', () => {
+  const r = C.rangeProfile([{ l: 10, h: 12, c: 11, v: 1, q: 100 }, { l: 11, h: 11, c: 11, v: 1, q: 50 }], 1);
+  assert.equal(r.get(10), 50); assert.equal(r.get(11), 100); assert.equal([...r.values()].reduce((a, b) => a + b), 150);
+});
