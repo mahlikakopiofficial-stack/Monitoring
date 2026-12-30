@@ -29,6 +29,8 @@ The main chart uses TradingView's open-source [Lightweight Charts](https://githu
 The default: candles, VWAP, volume and the volume profile of the candles on screen (POC, VAH, VAL). Add more under **Indicators**. The dots beside the buttons show which feeds are arriving: a red ✕ means that data is missing.
 
 ## Order flow view
+What you see follows the zoom: sell x buy at each price when zoomed in, then one net number, then coloured bars. The strip along the bottom (green up = buyers stronger, red down = sellers stronger, grey = volume only) stays at every zoom level.
+
 Every candle holds its own volume profile (bar length = volume at that price). Candles with collected trades show red/green sell and buy bars. Older ones show blue bars marked `est.`, estimated from smaller candles with no buy/sell split; this needs 3m or higher.
 
 The second chart view. Each candle shows market sells x buys at every price (gold border = busiest price, gold text = 3:1 imbalance), its delta and volume, and lines at the biggest buy and sell orders seen while it formed. The bars right of the newest candle are orders waiting now. Bubbles are big market orders. Use **1m or 5m**.

@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Monitor">
 <title>Bybit Monitor</title>
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <header>
@@ -33,9 +33,18 @@
       <div id="modes"><button data-mode="candles">Chart</button><button data-mode="flow">Order flow</button></div>
       <details><summary>Indicators ▾</summary><div id="menu"></div></details>
       <label class="size">Big orders <select id="bubbleSize"></select></label>
+      <button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomIn" aria-label="Zoom in">+</button>
       <button id="fit">Reset view</button>
       <button id="full">Full screen</button>
       <span id="feeds"></span>
+    </div>
+    <div id="key" hidden>
+      <span><i style="background:#22ab94"></i>bought at market</span>
+      <span><i style="background:#f7525f"></i>sold at market</span>
+      <span><i style="border:2px solid #f0b90b"></i>busiest price</span>
+      <span><i style="background:#5b81c8"></i>older candle, volume estimate only</span>
+      <span><b>Δ</b> buys minus sells</span>
+      <span>Zoom in for numbers</span>
     </div>
     <div class="layout">
       <div class="stage"><div id="tv"></div><canvas id="over"></canvas><div id="legend"></div></div>
@@ -146,12 +155,12 @@
   </div>
 </main>
 <footer>Monitoring only. No API key, no orders. Not financial advice.</footer>
-<script src="calc.js?v=5"></script>
-<script src="vendor/lightweight-charts.standalone.production.js?v=5"></script>
-<script src="flow.js?v=5"></script>
-<script src="chart.js?v=5"></script>
-<script src="app.js?v=5"></script>
-<script src="pro.js?v=5"></script>
-<script src="terminal.js?v=5"></script>
+<script src="calc.js?v=7"></script>
+<script src="vendor/lightweight-charts.standalone.production.js?v=7"></script>
+<script src="flow.js?v=7"></script>
+<script src="chart.js?v=7"></script>
+<script src="app.js?v=7"></script>
+<script src="pro.js?v=7"></script>
+<script src="terminal.js?v=7"></script>
 </body>
 </html>

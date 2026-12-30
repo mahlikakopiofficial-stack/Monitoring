@@ -33,14 +33,22 @@ const MainChart = (() => {
     markers = L.createSeriesMarkers(candle, []);
     chart.subscribeCrosshairMove(p => { hover = p.time ?? null; legend(); });
     chart.timeScale().subscribeVisibleLogicalRangeChange(() => requestAnimationFrame(overlay));
+    let queued = false;
+    const redraw = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; legend(); overlay(); }); };
+    for (const type of ['wheel', 'pointermove', 'pointerup', 'touchmove', 'dblclick']) el('tv').addEventListener(type, redraw, { passive: true });
+    const zoom = k => { chart.timeScale().applyOptions({ barSpacing: Math.min(180, Math.max(3, spacing() * k)) }); redraw(); };
+    el('zoomIn').onclick = () => zoom(1.4);
+    el('zoomOut').onclick = () => zoom(1 / 1.4);
     const menu = () => el('menu').innerHTML = OPTIONS.map(([k, n]) => `<label><input type="checkbox" data-k="${k}" ${on[k] ? 'checked' : ''}> ${n}</label>`).join('');
     const setMode = next => {
       mode = next; store('view', mode); loadOn(); menu(); builtKey = ''; dataKey = '';
       for (const b of el('modes').children) b.classList.toggle('on', b.dataset.mode === mode);
+      el('key').hidden = mode !== 'flow';
       drawChart();
     };
     menu();
     for (const b of el('modes').children) b.classList.toggle('on', b.dataset.mode === mode);
+    el('key').hidden = mode !== 'flow';
     el('modes').onclick = e => { if (e.target.dataset.mode) setMode(e.target.dataset.mode); };
     el('bubbleSize').innerHTML = el('minTrade').innerHTML;
     el('minTrade').value = el('bubbleSize').value = store('bubble') || '50000';
@@ -74,7 +82,18 @@ const MainChart = (() => {
     // in order flow view the candles are drawn by us, together with their numbers
     const flow = mode === 'flow', none = 'rgba(0,0,0,0)';
     candle.applyOptions({ upColor: flow ? none : '#089981', downColor: flow ? none : '#f23645', wickUpColor: flow ? none : '#089981', wickDownColor: flow ? none : '#f23645' });
-    chart.priceScale('right').applyOptions({ scaleMargins: { top: flow ? 0.2 : 0.14, bottom: flow ? 0.14 : 0.08 } });
+    topMargin = 0; fitLegend();
+  }
+
+  // keep candles and order flow below the text in the top left corner, on any screen size
+  let topMargin = 0;
+  function fitLegend() {
+    const height = chart.panes()[0]?.getHeight();
+    const top = height > 0 ? Math.min(0.42, Math.max(0.1, (el('legend').offsetHeight + 20) / height)) : 0.2;
+    if (Math.abs(top - topMargin) < 0.015) return;
+    topMargin = top;
+    chart.priceScale('right').applyOptions({ scaleMargins: { top, bottom: mode === 'flow' ? 0.18 : 0.08 } });
+    requestAnimationFrame(overlay);
   }
 
   const point = (c, v) => v == null || !isFinite(v) ? { time: local(c.t) } : { time: local(c.t), value: v };
@@ -196,11 +215,11 @@ const MainChart = (() => {
         const py = y(b.p);
         if (x == null || py == null) continue;
         if (mode === 'flow') x -= spacing() * 0.43;                        // on the candle, clear of the numbers
-        const radius = mode === 'flow' ? Math.min(11, 3 + Math.sqrt(b.usd / min)) : Math.min(22, 3 + Math.sqrt(b.usd / min) * 2);
+        const radius = mode === 'flow' ? Math.min(11, Math.max(3, spacing() * 0.14), 3 + Math.sqrt(b.usd / min)) : Math.min(22, 3 + Math.sqrt(b.usd / min) * 2);
         g.beginPath(); g.arc(x, py, radius, 0, 7);
         g.fillStyle = b.buy ? 'rgba(8,153,129,.45)' : 'rgba(242,54,69,.45)'; g.fill();
         g.strokeStyle = b.buy ? '#089981' : '#f23645'; g.stroke();
-        if (b.usd >= min * 2 && b.usd === biggest.get(b.i)) label(g, money(b.usd), x, py - radius - 3, '#fff', 'center');
+        if (b.usd >= min * 2 && b.usd === biggest.get(b.i) && (mode !== 'flow' || spacing() >= 36)) label(g, money(b.usd), x, mode === 'flow' ? y(candles[b.i].h) - 16 : py - radius - 3, '#fff', 'center');
       }
     }
     g.restore();
@@ -252,7 +271,9 @@ const MainChart = (() => {
 
   // each candle with its own order flow and the biggest resting orders seen while it formed
   function footprint(g, plotW, plotH, y) {
-    const bw = spacing(), size = rowSize(y), numbers = bw >= 64;
+    // detail follows the zoom: sell x buy, then one net number per price, then bars, then the strip only
+    const bw = spacing(), size = rowSize(y), numbers = bw >= 64, net = !numbers && bw >= 36;
+    const strip = [];
     const range = chart.timeScale().getVisibleLogicalRange();
     if (!range) return;
     for (let i = Math.max(0, Math.floor(range.from)); i <= Math.min(candles.length - 1, Math.ceil(range.to)); i++) {
@@ -263,7 +284,7 @@ const MainChart = (() => {
       const live = f && f.cells.size && size ? group(f.cells, size.mult) : null;
       const est = !live && size ? Calc.rangeProfile(partsOf(i), size.step) : null;
       const rows = live || (est?.size ? new Map([...est].map(([r, v]) => [r, [v, 0]])) : null);
-      const filled = rows && bw >= 14;
+      const filled = rows && bw >= 9;
       const cx = filled ? x - bw * 0.43 : x, body = filled ? Math.max(6, bw * 0.08) : Math.max(1, bw * 0.6);
       g.fillStyle = col;
       g.fillRect(cx - 0.5, y(c.h), 1, Math.max(1, y(c.l) - y(c.h)));
@@ -287,26 +308,49 @@ const MainChart = (() => {
             const hot = live && total > max * 0.25 && Math.max(sell, buy) >= 3 * Math.min(sell, buy);
             label(g, live ? `${short(sell)} × ${short(buy)}` : short(total), left + width / 2, top + h / 2 + 3.5, hot ? '#ffd54f' : '#e6edf3', 'center', hot);
           }
+          else if (net && h >= 9) label(g, live ? `${buy >= sell ? '+' : '-'}${short(Math.abs(buy - sell))}` : short(total), left + width / 2, top + h / 2 + 3.5, '#e6edf3', 'center');
         }
-        if (bw >= 44 && !live) {
-          label(g, 'est.', x, plotH - 16, '#7f9bd1', 'center', true);
-          label(g, `V ${short(sum)}`, x, plotH - 4, '#9598a1', 'center');
-        }
+        if (bw >= 44 && !live) label(g, `est. ${short(sum)}`, x, plotH - STRIP - 4, '#7f9bd1', 'center');
       }
+      strip.push(f?.cells.size ? { x, delta: f.delta, partial: f.partial } : { x, vol: c.q });
       if (!f) continue;
       if (on.walls) for (const [wall, color] of [[f.bid, '#00e5a8'], [f.ask, '#ff5c6c']]) {
         if (!wall) continue;
         const wy = y(wall.p);
         if (wy == null) continue;
         g.fillStyle = color; g.fillRect(x - bw * 0.45, wy - 1.5, bw * 0.9, 3);
-        if (numbers) label(g, money(wall.usd), x + bw * 0.45, wy - 4, color, 'right', true);
+        if (numbers && (wall.p > c.h || wall.p < c.l)) label(g, money(wall.usd), x + bw * 0.45, wy - 4, color, 'right', true);
       }
-      if (bw >= 44 && f.cells.size) {
-        label(g, `Δ ${f.delta >= 0 ? '+' : '-'}${short(Math.abs(f.delta))}${f.partial ? '*' : ''}`, x, plotH - 16, f.delta >= 0 ? '#22ab94' : '#f7525f', 'center', true);
-        label(g, `V ${short(f.buy + f.sell)}`, x, plotH - 4, '#9598a1', 'center');
-      }
+      if (bw >= 44 && f.cells.size) label(g, `Δ ${f.delta >= 0 ? '+' : '-'}${short(Math.abs(f.delta))}${f.partial ? '*' : ''}`, x, plotH - STRIP - 4, f.delta >= 0 ? '#22ab94' : '#f7525f', 'center', true);
     }
     ladder(g, plotW, y, bw, size);
+    drawStrip(g, plotW, plotH, bw, strip);
+  }
+
+  // Who was stronger in each candle. Readable at any zoom level.
+  const STRIP = 44;
+  function drawStrip(g, plotW, plotH, bw, strip) {
+    const mid = plotH - STRIP / 2, width = Math.max(1, bw * 0.7);
+    g.fillStyle = 'rgba(19,23,34,.92)'; g.fillRect(0, plotH - STRIP, plotW, STRIP);
+    g.fillStyle = '#363a45'; g.fillRect(0, plotH - STRIP, plotW, 1); g.fillRect(0, mid, plotW, 1);
+    const maxDelta = Math.max(1, ...strip.map(s => Math.abs(s.delta || 0))), maxVol = Math.max(1, ...strip.map(s => s.vol || 0));
+    for (const s of strip) {
+      if (s.delta == null) {                       // no trades collected: total volume only, in grey
+        const h = (s.vol || 0) / maxVol * (STRIP / 2 - 3);
+        g.fillStyle = 'rgba(120,123,134,.35)'; g.fillRect(s.x - width / 2, plotH - h, width, h);
+        continue;
+      }
+      const h = Math.max(2, Math.abs(s.delta) / maxDelta * (STRIP / 2 - 3));
+      g.fillStyle = s.delta >= 0 ? '#22ab94' : '#f7525f';
+      g.globalAlpha = s.partial ? 0.6 : 1;
+      g.fillRect(s.x - width / 2, s.delta >= 0 ? mid - h : mid + 1, width, h);
+      g.globalAlpha = 1;
+    }
+    for (const [text, at, color] of [['Buyers stronger ▲', plotH - STRIP + 12, '#22ab94'], ['Sellers stronger ▼', plotH - 5, '#f7525f']]) {
+      g.font = 'bold 10px system-ui';
+      g.fillStyle = 'rgba(19,23,34,.9)'; g.fillRect(2, at - 10, g.measureText(text).width + 8, 13);
+      label(g, text, 6, at, color, 'left', true);
+    }
   }
 
   // orders waiting right now, beside the newest candle
@@ -320,7 +364,7 @@ const MainChart = (() => {
       const r = Math.floor(p / size.step), c = rows.get(r) || { usd: 0, buy };
       c.usd += p * q; rows.set(r, c);
     }
-    const shown = [...rows].filter(([r]) => { const py = y(r * size.step); return py != null && py > 0 && py < chart.panes()[0].getHeight(); });
+    const shown = [...rows].filter(([r]) => { const py = y(r * size.step); return py != null && py > el('legend').offsetHeight + 14 && py < chart.panes()[0].getHeight(); });
     const max = Math.max(1, ...shown.map(([, v]) => v.usd));
     for (const [r, v] of shown) {
       const top = y((r + 1) * size.step), h = Math.max(1, y(r * size.step) - top - 1);
@@ -341,7 +385,8 @@ const MainChart = (() => {
       if (v != null) parts.push(`<span style="color:${color}">${name} ${k === 'rsi' ? v.toFixed(1) : fp(v)}</span>`);
     }
     el('legend').innerHTML = `<b>${symbol}</b> · ${TFS.find(t => t[0] === tf)[1]} · Bybit ${cat === 'spot' ? 'spot' : 'perpetual'}<br>
-      O <i style="color:${col}">${fp(c.o)}</i> H <i style="color:${col}">${fp(c.h)}</i> L <i style="color:${col}">${fp(c.l)}</i> C <i style="color:${col}">${fp(c.c)} (${ch >= 0 ? '+' : ''}${ch.toFixed(2)}%)</i><br>${parts.join(' ')}${profileText()}${flowText(i)}`;
+      O <i style="color:${col}">${fp(c.o)}</i> H <i style="color:${col}">${fp(c.h)}</i> L <i style="color:${col}">${fp(c.l)}</i> C <i style="color:${col}">${fp(c.c)} (${ch >= 0 ? '+' : ''}${ch.toFixed(2)}%)</i><br>${parts.join(' ')}${profileText()}${flowText(i)}${screenText()}`;
+    fitLegend();
   }
 
   function profileText() {
@@ -354,6 +399,19 @@ const MainChart = (() => {
     const live = Date.now() - lastMsg < 5000;
     el('feeds').innerHTML = [['Candles', candles.length], ['Live price', live && candles.length], ['Trades', live && seconds.size], ['Order book', live && book.b.size]]
       .map(([n, ok]) => `<span class="${ok ? 'ok' : 'no'}">${ok ? '●' : '✕'} ${n}</span>`).join('');
+  }
+
+  function screenText() {
+    const range = chart.timeScale().getVisibleLogicalRange();
+    if (mode !== 'flow' || !range) return '';
+    let buy = 0, sell = 0, n = 0;
+    for (let i = Math.max(0, Math.floor(range.from)); i <= Math.min(candles.length - 1, Math.ceil(range.to)); i++) {
+      const f = FlowData.candle(candles[i].t, endOf(i));
+      if (f?.cells.size) { buy += f.buy; sell += f.sell; n++; }
+    }
+    if (!n) return '<br><b>On screen: no trades recorded yet</b>';
+    const share = buy / (buy + sell), who = share > 0.55 ? 'Buyers stronger' : share < 0.45 ? 'Sellers stronger' : 'Balanced';
+    return `<br><b style="color:${share > 0.55 ? '#22ab94' : share < 0.45 ? '#f7525f' : '#d1d4dc'}">${who}: ${(share * 100).toFixed(0)}% buying</b> (${n} recorded candle${n > 1 ? 's' : ''} on screen)`;
   }
 
   function flowText(i) {
