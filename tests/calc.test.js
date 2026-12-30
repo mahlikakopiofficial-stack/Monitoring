@@ -57,3 +57,10 @@ test('estimated candle profile keeps total volume and follows each range', () =>
   const r = C.rangeProfile([{ l: 10, h: 12, c: 11, v: 1, q: 100 }, { l: 11, h: 11, c: 11, v: 1, q: 50 }], 1);
   assert.equal(r.get(10), 50); assert.equal(r.get(11), 100); assert.equal([...r.values()].reduce((a, b) => a + b), 150);
 });
+test('order blocks: last down candle before a break upwards, dropped once closed through', () => {
+  const cs = Array.from({ length: 20 }, (_, i) => k(i, 100, 101, 99, 100, 1));
+  cs.push(k(20, 100, 100.5, 98, 99, 1), k(21, 99, 106, 99, 105, 1), k(22, 105, 107, 104, 106, 1), k(23, 106, 106, 106, 106, 1));
+  const [b] = C.orderBlocks(cs);
+  assert.deepEqual([b.bull, b.lo, b.hi, b.tested], [true, 98, 100.5, false]);
+  assert.equal(C.orderBlocks([...cs, k(24, 106, 106, 90, 92, 1), k(25, 92, 92, 92, 92, 1)]).filter(x => x.bull).length, 0);
+});

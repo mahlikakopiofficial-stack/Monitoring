@@ -63,3 +63,17 @@ Use the Bybit perpetual chart, for example `BYBIT:BTCUSDT.P`. Set VWAP's anchor 
 
 ## Tests
 `node --test tests/calc.test.js`
+
+## What is saved after a refresh
+
+Big-order bubbles, order flow inside candles, order book walls and liquidations are saved in the browser you use, separately for each market, and come back after a refresh. About 24 hours of recorded minutes are kept.
+
+- Trades that happen while the page is closed are not recorded, apart from the latest few Bybit returns on opening. Affected candles are marked with `*`.
+- Each device keeps its own record: laptop and iPhone do not share it.
+- Clearing browser data or using a private window removes it.
+
+## 1s candles, order blocks and large trades
+
+- **1s:** built from live trades, because Bybit has no candles below 1 minute. They start from the latest trades and grow while the page is open.
+- **Order blocks:** the last opposite candle before a strong move that breaks the recent high or low. A block disappears once a candle closes through it. This is a common chart rule, not data about anyone's orders.
+- **Large and block trades:** diamonds for orders above the size chosen under Indicators, and for trades Bybit flags as block trades. Bybit does not say who traded, so size cannot prove an institution.

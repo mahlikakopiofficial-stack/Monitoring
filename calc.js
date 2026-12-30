@@ -26,6 +26,33 @@ const Calc = {
       return { v: w, sd: v ? Math.sqrt(Math.max(0, p2v / v - w * w)) : 0, partial };
     });
   },
+  // Order blocks: the last opposite candle before a strong move that breaks the recent high or low.
+  // Only closed candles count, and a block is dropped once a candle closes through it.
+  orderBlocks(cs, keep = 3) {
+    const n = cs.length - 1, found = [];                 // the newest candle is still forming
+    for (let i = 14; i < n; i++) {
+      const c = cs[i];
+      if (c.c === c.o) continue;
+      const bull = c.c < c.o, before = cs.slice(i - 10, i + 1);
+      const level = bull ? Math.max(...before.map(x => x.h)) : Math.min(...before.map(x => x.l));
+      const range = cs.slice(i - 14, i).reduce((s, x) => s + x.h - x.l, 0) / 14;
+      let broke = 0;
+      for (let j = i + 1; j <= Math.min(n - 1, i + 3); j++) {
+        const x = cs[j];
+        if (bull ? x.c < x.o : x.c > x.o) break;         // a later opposite candle is the block instead
+        const move = bull ? x.c - c.l : c.h - x.c;
+        if ((bull ? x.c > level : x.c < level) && move >= 1.5 * range) { broke = j; break; }
+      }
+      if (!broke) continue;
+      let alive = true, tested = false;
+      for (let j = broke + 1; j < n && alive; j++) {
+        if (bull ? cs[j].c < c.l : cs[j].c > c.h) alive = false;
+        else if (bull ? cs[j].l <= c.h : cs[j].h >= c.l) tested = true;
+      }
+      if (alive) found.push({ t: c.t, lo: c.l, hi: c.h, bull, tested });
+    }
+    return [true, false].flatMap(side => found.filter(b => b.bull === side).slice(-keep));
+  },
   // Each candle's volume is spread evenly over its high-low range.
   profile(cs, n = 60) {
     if (!cs.length) return null;

@@ -36,7 +36,7 @@ window.Terminal = (() => {
   /* ----- four charts ----- */
   async function loadMulti() {
     if (document.hidden || (tab !== 'multi' && tab !== 'all')) return;
-    const want = tf, c = cat;
+    const want = tf === '1s' ? '1' : tf, c = cat;
     await Promise.all(slots.map(async (s, i) => {
       try {
         const k = await klines(s, want);
@@ -49,9 +49,10 @@ window.Terminal = (() => {
     slots.forEach((s, i) => {
       const { g, w, h } = ctx2d('mini' + i), d = data[i];
       if (!w) return;
-      if (!d || d.s !== s || d.tf !== tf || d.c !== cat) return text(g, 'Loading…', 8, 20);
+      const step = tf === '1s' ? '1' : tf;
+      if (!d || d.s !== s || d.tf !== step || d.c !== cat) return text(g, 'Loading…', 8, 20);
       if (!d.k.length) return text(g, `No data for ${s}`, 8, 20);
-      const cs = d.k.slice(-60), vw = Calc.vwap(d.k, tf).slice(-60), bw = w / cs.length;
+      const cs = d.k.slice(-60), vw = Calc.vwap(d.k, step).slice(-60), bw = w / cs.length;
       const lo = Math.min(...cs.map(c => c.l)), hi = Math.max(...cs.map(c => c.h)), y = p => 18 + (hi - p) / (hi - lo || 1) * (h - 24);
       cs.forEach((c, j) => {
         const col = c.c >= c.o ? UP : DOWN, x = (j + 0.5) * bw;
@@ -60,7 +61,7 @@ window.Terminal = (() => {
         if (j && !vw[j].partial) line(g, x - bw, y(vw[j-1].v), x, y(vw[j].v), GOLD);
       });
       const last = cs.at(-1).c, above = last >= vw.at(-1).v;
-      text(g, `${TFS.find(t => t[0] === tf)[1]} · ${last.toFixed(assets.get(s)?.dp ?? autoDp(last))} · ${above ? 'above' : 'below'} VWAP`, 4, 11, above ? UP : DOWN);
+      text(g, `${TFS.find(t => t[0] === step)[1]} · ${last.toFixed(assets.get(s)?.dp ?? autoDp(last))} · ${above ? 'above' : 'below'} VWAP`, 4, 11, above ? UP : DOWN);
     });
   }
 

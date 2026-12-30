@@ -1,4 +1,4 @@
-const TFS = [['1','1m'],['3','3m'],['5','5m'],['15','15m'],['30','30m'],['60','1h'],['120','2h'],['240','4h'],['360','6h'],['720','12h'],['D','1D'],['W','1W'],['M','1M']];
+const TFS = [['1s','1s'],['1','1m'],['3','3m'],['5','5m'],['15','15m'],['30','30m'],['60','1h'],['120','2h'],['240','4h'],['360','6h'],['720','12h'],['D','1D'],['W','1W'],['M','1M']];
 const UP = '#2ebd85', DOWN = '#f6465d', DIM = '#8b949e', GOLD = '#f0b90b', BLUE = '#58a6ff';
 const $ = id => document.getElementById(id);
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
@@ -14,6 +14,7 @@ function reset() {
   trades = []; seconds = new Map(); heat = []; liqs = []; ticker = {}; mtf = {}; candles = [];
   startedAt = Date.now();
   FlowData.reset();
+  liqs = FlowData.liqs;
 }
 
 /* ---------- formatting ---------- */
@@ -59,9 +60,26 @@ async function klines(s, i) {
 
 function showError(msg) { $('error').hidden = !msg; $('error').textContent = msg || ''; }
 
+// 1s candles come from recorded trades; their VWAP is the day's VWAP from 1m candles
+let dayVwap = new Map(), dayLast = null;
+async function loadDayVwap(mine) {
+  const s = symbol, cs = await klines(s, '1'), v = Calc.vwap(cs, '1');
+  if (mine !== session || s !== symbol) return;
+  dayVwap = new Map(cs.map((c, i) => [c.t, v[i]]));
+  dayLast = v.at(-1) || null;
+}
+function vwapNow() {
+  if (tf !== '1s') return Calc.vwap(candles, tf);
+  return candles.map(c => dayVwap.get(c.t - c.t % 60000) || (dayLast && c.t > Date.now() - 120000 ? dayLast : { v: c.c, sd: 0, partial: true }));
+}
+
 let request = 0;
 async function loadCandles(mine) {
   const id = ++request;
+  if (tf === '1s') {
+    candles = FlowData.seconds(); showError('');
+    return loadDayVwap(mine).catch(() => {});
+  }
   try {
     const c = await klines(symbol, tf);
     if (mine !== session || id !== request) return;
@@ -75,6 +93,7 @@ async function loadCandles(mine) {
 
 async function loadMtf(mine) {
   for (const [i] of TFS) {
+    if (i === '1s') continue;
     try {
       const c = await klines(symbol, i);
       if (mine !== session) return;
@@ -90,7 +109,7 @@ async function loadMtf(mine) {
 
 function setTf(next) {
   if (next === tf) return;
-  const send = (op, t) => ws.readyState === 1 && ws.send(JSON.stringify({ op, args: [`kline.${t}.${symbol}`] }));
+  const send = (op, t) => t !== '1s' && ws.readyState === 1 && ws.send(JSON.stringify({ op, args: [`kline.${t}.${symbol}`] }));
   send('unsubscribe', tf); tf = next; send('subscribe', tf);
   store('tf', tf); candles = []; markTf(); loadCandles(session);
 }
@@ -101,11 +120,12 @@ function connect(mine) {
   const sock = ws;
   let ping;
   sock.onopen = () => {
-    const args = [`orderbook.1000.${symbol}`, `publicTrade.${symbol}`, `tickers.${symbol}`, `kline.${tf}.${symbol}`];
+    const args = [`orderbook.1000.${symbol}`, `publicTrade.${symbol}`, `tickers.${symbol}`];
+    if (tf !== '1s') args.push(`kline.${tf}.${symbol}`);
     if (cat === 'linear') args.push(`allLiquidation.${symbol}`);
     sock.send(JSON.stringify({ op: 'subscribe', args }));
     get(`recent-trade?category=${cat}&symbol=${symbol}&limit=${cat === 'spot' ? 60 : 1000}`).then(r => {
-      if (mine === session) FlowData.backfill(r.list.map(x => ({ t: +x.time, p: +x.price, v: +x.size, buy: x.side === 'Buy' })).sort((a, b) => a.t - b.t));
+      if (mine === session) FlowData.backfill(r.list.map(x => ({ t: +x.time, p: +x.price, v: +x.size, buy: x.side === 'Buy', block: x.isBlockTrade === true })).sort((a, b) => a.t - b.t));
     }).catch(() => {});
     ping = setInterval(() => sock.send('{"op":"ping"}'), 20000);
   };
@@ -116,11 +136,10 @@ function connect(mine) {
     if (!m.topic) return;
     lastMsg = Date.now();
     if (m.topic.startsWith('orderbook')) Calc.applyBook(book, m.type, m.data);
-    else if (m.topic.startsWith('publicTrade')) { m.data.forEach(addTrade); FlowData.live(m.data.map(x => ({ t: +x.T, p: +x.p, v: +x.v, buy: x.S === 'Buy' }))); }
+    else if (m.topic.startsWith('publicTrade')) { m.data.forEach(addTrade); FlowData.live(m.data.map(x => ({ t: +x.T, p: +x.p, v: +x.v, buy: x.S === 'Buy', block: x.BT === true }))); }
     else if (m.topic.startsWith('tickers')) Object.assign(ticker, m.data);
     else if (m.topic.startsWith('allLiquidation')) for (const x of m.data) {
-      liqs.unshift({ t: x.T, long: x.S === 'Buy', p: +x.p, usd: +x.v * +x.p });
-      liqs.length = Math.min(liqs.length, 200);
+      FlowData.liq({ t: x.T, long: x.S === 'Buy', p: +x.p, usd: +x.v * +x.p });
     }
     else if (m.topic === `kline.${tf}.${symbol}`) for (const k of m.data) {
       const c = { t: k.start, o: +k.open, h: +k.high, l: +k.low, c: +k.close, v: +k.volume, q: +k.turnover };
@@ -152,7 +171,9 @@ function addTrade(x) {
 function start() {
   const mine = ++session;
   if (ws) ws.close();
+  FlowData.save();
   reset(); store('symbol', symbol); store('tf', tf);
+  FlowData.open(cat + '|' + symbol).then(() => { if (mine === session) drawChart(); });
   $('symbol').value = symbol;
   markTf(); showError('');
   drawMtf();
@@ -359,7 +380,7 @@ function drawLiqMap() {
 
 function drawMtf() {
   const mark = (v, a, b) => v == null ? '<td>–</td>' : `<td class="${v ? 'up-t' : 'down-t'}">${v ? '▲ ' + a : '▼ ' + b}</td>`;
-  $('mtf').innerHTML = TFS.map(([i, name]) => {
+  $('mtf').innerHTML = TFS.filter(t => t[0] !== '1s').map(([i, name]) => {
     const r = mtf[i] || {};
     return `<tr data-tf="${i}"><td><b>${name}</b></td>${mark(r.vwap, r.partial ? 'above*' : 'above', r.partial ? 'below*' : 'below')}${mark(r.ema, 'up', 'down')}${mark(r.poc, 'above', 'below')}</tr>`;
   }).join('');
@@ -369,7 +390,7 @@ function drawChecks() {
   const cards = [];
   const add = (label, up, value) => cards.push(`<div class="check ${up == null ? '' : up ? 'up' : 'down'}"><span>${label}</span><b>${value}</b></div>`);
   if (candles.length) {
-    const c = candles[candles.length - 1].c, v = Calc.vwap(candles, tf).pop().v, p = Calc.profile(candles.slice(-120), 70);
+    const c = candles[candles.length - 1].c, v = vwapNow().at(-1).v, p = Calc.profile(candles.slice(-120), 70);
     add('Price vs VWAP', c >= v, `${c >= v ? 'Above' : 'Below'} ${((c / v - 1) * 100).toFixed(2)}%`);
     add('Volume profile', c > p.vah ? true : c < p.val ? false : null, c > p.vah ? 'Above value area' : c < p.val ? 'Below value area' : 'Inside value area');
   }
@@ -442,4 +463,5 @@ loadMarket();
 setInterval(() => run(sampleHeat, drawHeader, drawChecks, drawFlow, drawLiqs, drawLiqMap), 1000);
 setInterval(() => run(drawChart, drawHeat, drawDepth), 500);
 setInterval(() => loadMtf(session), 60000);
+setInterval(() => { if (tf === '1s') loadDayVwap(session).catch(() => {}); }, 30000);
 setInterval(loadMarket, 10000);

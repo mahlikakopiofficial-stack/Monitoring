@@ -5,10 +5,11 @@ const MainChart = (() => {
     ['vwap', 'VWAP', 1], ['bands', 'VWAP bands', 0], ['ema', 'EMA 20 / 50', 0], ['ema200', 'EMA 200', 0], ['bb', 'Bollinger 20, 2', 0],
     ['vol', 'Volume', 1], ['profile', 'Volume profile', 1], ['walls', 'Order book walls', 0], ['bubbles', 'Big trades (bubbles)', 0],
     ['heat', 'Liquidity heatmap', 0], ['liqs', 'Real liquidations', 0], ['zones', 'Liquidation zones (estimate)', 0], ['levels', 'Key levels', 0],
+    ['ob', 'Order blocks', 1], ['inst', 'Large and block trades', 1],
     ['rsi', 'RSI 14', 0], ['macd', 'MACD', 0], ['delta', 'Delta + CVD (live)', 0]
   ];
   // two views, each remembering its own indicators
-  const FLOW_ON = ['vwap', 'profile', 'walls', 'bubbles', 'liqs', 'delta'];
+  const FLOW_ON = ['vwap', 'profile', 'walls', 'bubbles', 'liqs', 'delta', 'inst'];
   let mode = 'candles', on = {};
   const loadOn = () => {
     on = Object.fromEntries(OPTIONS.map(o => [o[0], mode === 'flow' ? FLOW_ON.includes(o[0]) : !!o[2]]));
@@ -16,6 +17,14 @@ const MainChart = (() => {
   };
   let chart, candle, series = {}, lines = [], lineKey = '', markers, dataKey = '', builtKey = '', hover = null;
   const el = id => document.getElementById(id);
+  const largeFrom = () => +store('large') || 1e6;
+  // order flow of candle i: one-second candles are looked up directly
+  const flowAt = i => tf === '1s' ? FlowData.second(candles[i].t) : FlowData.candle(candles[i].t, endOf(i));
+  function candleIndex(t) {                      // the candle that contains time t
+    let a = 0, b = candles.length - 1;
+    while (a < b) { const m = (a + b + 1) >> 1; if (candles[m].t <= t) a = m; else b = m - 1; }
+    return a;
+  }
   const local = t => t / 1000 - new Date(t).getTimezoneOffset() * 60;    // show your own time zone
 
   function create() {
@@ -39,7 +48,8 @@ const MainChart = (() => {
     const zoom = k => { chart.timeScale().applyOptions({ barSpacing: Math.min(180, Math.max(3, spacing() * k)) }); redraw(); };
     el('zoomIn').onclick = () => zoom(1.4);
     el('zoomOut').onclick = () => zoom(1 / 1.4);
-    const menu = () => el('menu').innerHTML = OPTIONS.map(([k, n]) => `<label><input type="checkbox" data-k="${k}" ${on[k] ? 'checked' : ''}> ${n}</label>`).join('');
+    const menu = () => el('menu').innerHTML = OPTIONS.map(([k, n]) => `<label><input type="checkbox" data-k="${k}" ${on[k] ? 'checked' : ''}> ${n}</label>`).join('')
+      + `<label>Large trade from <select id="largeFrom">${[1e5, 25e4, 5e5, 1e6, 2e6, 5e6].map(v => `<option value="${v}" ${v === largeFrom() ? 'selected' : ''}>${money(v)}</option>`).join('')}</select></label>`;
     const setMode = next => {
       mode = next; store('view', mode); loadOn(); menu(); builtKey = ''; dataKey = '';
       for (const b of el('modes').children) b.classList.toggle('on', b.dataset.mode === mode);
@@ -53,7 +63,7 @@ const MainChart = (() => {
     el('bubbleSize').innerHTML = el('minTrade').innerHTML;
     el('minTrade').value = el('bubbleSize').value = store('bubble') || '50000';
     el('bubbleSize').onchange = el('minTrade').onchange = e => { el('minTrade').value = el('bubbleSize').value = e.target.value; store('bubble', e.target.value); overlay(); };
-    el('menu').onchange = e => { on[e.target.dataset.k] = e.target.checked; store('layers-' + mode, JSON.stringify(on)); builtKey = ''; dataKey = ''; drawChart(); };
+    el('menu').onchange = e => { if (e.target.id === 'largeFrom') { store('large', e.target.value); legend(); return overlay(); } on[e.target.dataset.k] = e.target.checked; store('layers-' + mode, JSON.stringify(on)); builtKey = ''; dataKey = ''; drawChart(); };
     el('fit').onclick = () => { chart.timeScale().resetTimeScale(); chart.priceScale('right').applyOptions({ autoScale: true }); };
     // iPhone Safari has no element full screen, so fill the page with CSS instead
     el('full').onclick = () => el('full').textContent = el('chartbox').classList.toggle('max') ? 'Exit full screen' : 'Full screen';
@@ -103,7 +113,7 @@ const MainChart = (() => {
     const line = arr => candles.map((c, i) => point(c, arr[i]));
     if (series.vol) out.vol = candles.map(c => ({ time: local(c.t), value: c.v, color: c.c >= c.o ? '#08998155' : '#f2364555' }));
     if (series.vwap || series.u1) {
-      const v = Calc.vwap(candles, tf);
+      const v = vwapNow();
       // hide the join between one VWAP period and the next, as TradingView does
       const pick = k => line(v.map(x => x.partial ? null : x.v + k * x.sd)).map((p, i) =>
         candles[i + 1] && Calc.anchorStart(candles[i].t, tf) !== Calc.anchorStart(candles[i + 1].t, tf) ? { ...p, color: 'rgba(0,0,0,0)' } : p);
@@ -121,7 +131,7 @@ const MainChart = (() => {
     if (series.delta) {
       // the same per-candle numbers as the order flow view; empty where nothing was collected
       let cvd = 0;
-      const flow = candles.map((c, i) => { const f = FlowData.candle(c.t, endOf(i)); return f?.cells.size ? f : null; });
+      const flow = candles.map((c, i) => { const f = flowAt(i); return f?.cells.size ? f : null; });
       out.delta = candles.map((c, i) => flow[i] ? { time: local(c.t), value: flow[i].delta, color: flow[i].delta >= 0 ? '#089981' : '#f23645' } : { time: local(c.t) });
       out.cvd = candles.map((c, i) => flow[i] ? { time: local(c.t), value: cvd += flow[i].delta } : { time: local(c.t) });
     }
@@ -184,11 +194,12 @@ const MainChart = (() => {
       const z = Calc.liqZones(candles.slice(-500)), max = Math.max(1, ...z.map(x => x.w)), half = candles.at(-1).c * 0.0015;
       for (const x of z) bar(x.price - half, x.price + half, 0, x.w / max * plotW * 0.18, x.side === 'long' ? 'rgba(8,153,129,.35)' : 'rgba(242,54,69,.35)');
     }
+    if (on.ob) orderBlocks(g, plotW, y);
     if (mode === 'flow') footprint(g, plotW, plotH, y);
     if (mode === 'flow' && on.vwap) {
       g.strokeStyle = '#f0b90b'; g.lineWidth = 2; g.beginPath();
       let pen = false, prev = null;
-      const range = chart.timeScale().getVisibleLogicalRange(), vw = Calc.vwap(candles, tf);
+      const range = chart.timeScale().getVisibleLogicalRange(), vw = vwapNow();
       for (let i = Math.max(0, Math.floor(range?.from ?? 0)); i <= Math.min(candles.length - 1, Math.ceil(range?.to ?? 0)); i++) {
         const x = chart.timeScale().timeToCoordinate(local(candles[i].t)), py = y(vw[i].v), period = Calc.anchorStart(candles[i].t, tf);
         if (x == null || py == null || vw[i].partial) { pen = false; continue; }
@@ -202,7 +213,7 @@ const MainChart = (() => {
       let i = 0;
       for (const t of FlowData.big) {
         if (t.t < candles[0].t) continue;
-        if (t.usd < min) continue;
+        if (t.usd < min || (on.inst && (t.block || t.usd >= largeFrom()))) continue;   // drawn as diamonds
         while (i < candles.length - 1 && candles[i + 1].t <= t.t) i++;
         while (i > 0 && candles[i].t > t.t) i--;
         const k = `${i}|${Math.floor(t.p / step)}|${t.buy}`, cur = groups.get(k) || { i, p: t.p, buy: t.buy, usd: 0 };
@@ -222,7 +233,55 @@ const MainChart = (() => {
         if (b.usd >= min * 2 && b.usd === biggest.get(b.i) && (mode !== 'flow' || spacing() >= 36)) label(g, money(b.usd), x, mode === 'flow' ? y(candles[b.i].h) - 16 : py - radius - 3, '#fff', 'center');
       }
     }
+    if (on.inst) largeTrades(g, y);
     g.restore();
+  }
+
+  function orderBlocks(g, plotW, y) {
+    const cs = candles.slice(-500);
+    for (const b of Calc.orderBlocks(cs)) {
+      const x = Math.max(0, chart.timeScale().timeToCoordinate(local(b.t)) ?? 0), top = y(b.hi), bottom = y(b.lo);
+      if (top == null || bottom == null || x >= plotW) continue;
+      const rgb = b.bull ? '8,153,129' : '242,54,69';
+      g.fillStyle = `rgba(${rgb},${b.tested ? 0.09 : 0.18})`; g.fillRect(x, top, plotW - x, Math.max(2, bottom - top));
+      g.strokeStyle = `rgba(${rgb},.7)`; g.strokeRect(x + 0.5, top + 0.5, plotW - x, Math.max(2, bottom - top));
+      label(g, `${b.bull ? 'Bull' : 'Bear'} OB${b.tested ? ' (tested)' : ''}`, x + 4, b.bull ? bottom - 3 : top + 11, `rgb(${b.bull ? '34,171,148' : '247,82,95'})`, 'left', true);
+    }
+  }
+
+  // very large orders and Bybit block trades, as diamonds
+  const isLarge = t => t.block || t.usd >= largeFrom();
+  function largeTrades(g, y) {
+    const range = chart.timeScale().getVisibleLogicalRange();
+    if (!range) return;
+    const from = Math.max(0, Math.floor(range.from)), to = Math.min(candles.length - 1, Math.ceil(range.to)), groups = new Map();
+    for (const t of FlowData.big) {
+      if (!isLarge(t) || t.t < candles[0].t) continue;
+      const i = candleIndex(t.t);
+      if (i < from || i > to) continue;
+      const k = `${i}|${t.buy}|${t.block}`, cur = groups.get(k) || { i, buy: t.buy, block: t.block, usd: 0, value: 0 };
+      cur.usd += t.usd; cur.value += t.usd * t.p; groups.set(k, cur);
+    }
+    const labelled = [...groups.values()].sort((a, b) => b.usd - a.usd);
+    labelled.forEach((b, n) => {
+      const x = chart.timeScale().timeToCoordinate(local(candles[b.i].t)), py = y(b.value / b.usd);
+      if (x == null || py == null) return;
+      const r = 7;
+      g.beginPath(); g.moveTo(x, py - r); g.lineTo(x + r, py); g.lineTo(x, py + r); g.lineTo(x - r, py); g.closePath();
+      g.fillStyle = b.block ? '#b06cff' : b.buy ? '#00c8a0' : '#ff3d55'; g.fill();
+      g.strokeStyle = '#fff'; g.stroke();
+      if (n < 6) label(g, `${b.block ? 'BLOCK ' : ''}${money(b.usd)}`, x + r + 2, py + 3.5, '#fff', 'left', true);
+    });
+  }
+
+  function largeText() {
+    const range = chart.timeScale().getVisibleLogicalRange();
+    if (!on.inst || !range || !candles.length) return '';
+    const from = candles[Math.max(0, Math.floor(range.from))]?.t, last = Math.ceil(range.to);
+    const to = last >= candles.length - 1 ? Infinity : candles[last + 1]?.t ?? Infinity;
+    let buy = 0, sell = 0, blocks = 0;
+    for (const t of FlowData.big) if (isLarge(t) && t.t >= from && t.t < to) { if (t.block) blocks += t.usd; else if (t.buy) buy += t.usd; else sell += t.usd; }
+    return `<br>Large ${money(largeFrom())}+ on screen: <i style="color:#089981">buy ${money(buy)}</i> <i style="color:#f23645">sell ${money(sell)}</i>${blocks ? ` <span style="color:#b06cff">block ${money(blocks)}</span>` : ''}`;
   }
 
   const spacing = () => chart.timeScale().options().barSpacing;
@@ -279,7 +338,7 @@ const MainChart = (() => {
     for (let i = Math.max(0, Math.floor(range.from)); i <= Math.min(candles.length - 1, Math.ceil(range.to)); i++) {
       const c = candles[i], x = chart.timeScale().timeToCoordinate(local(c.t));
       if (x == null) continue;
-      const f = FlowData.candle(c.t, endOf(i)), col = c.c >= c.o ? '#089981' : '#f23645';
+      const f = flowAt(i), col = c.c >= c.o ? '#089981' : '#f23645';
       // real trades where collected, otherwise the estimate from smaller candles
       const live = f && f.cells.size && size ? group(f.cells, size.mult) : null;
       const est = !live && size ? Calc.rangeProfile(partsOf(i), size.step) : null;
@@ -385,7 +444,7 @@ const MainChart = (() => {
       if (v != null) parts.push(`<span style="color:${color}">${name} ${k === 'rsi' ? v.toFixed(1) : fp(v)}</span>`);
     }
     el('legend').innerHTML = `<b>${symbol}</b> · ${TFS.find(t => t[0] === tf)[1]} · Bybit ${cat === 'spot' ? 'spot' : 'perpetual'}<br>
-      O <i style="color:${col}">${fp(c.o)}</i> H <i style="color:${col}">${fp(c.h)}</i> L <i style="color:${col}">${fp(c.l)}</i> C <i style="color:${col}">${fp(c.c)} (${ch >= 0 ? '+' : ''}${ch.toFixed(2)}%)</i><br>${parts.join(' ')}${profileText()}${flowText(i)}${screenText()}`;
+      O <i style="color:${col}">${fp(c.o)}</i> H <i style="color:${col}">${fp(c.h)}</i> L <i style="color:${col}">${fp(c.l)}</i> C <i style="color:${col}">${fp(c.c)} (${ch >= 0 ? '+' : ''}${ch.toFixed(2)}%)</i><br>${parts.join(' ')}${profileText()}${flowText(i)}${screenText()}${largeText()}`;
     fitLegend();
   }
 
@@ -397,7 +456,7 @@ const MainChart = (() => {
   // shows at a glance which live feeds are actually arriving
   function feeds() {
     const live = Date.now() - lastMsg < 5000;
-    el('feeds').innerHTML = [['Candles', candles.length], ['Live price', live && candles.length], ['Trades', live && seconds.size], ['Order book', live && book.b.size]]
+    el('feeds').innerHTML = [['Candles', candles.length], ['Live price', live && candles.length], ['Trades', live && seconds.size], ['Order book', live && book.b.size], ['Saving', FlowData.saving]]
       .map(([n, ok]) => `<span class="${ok ? 'ok' : 'no'}">${ok ? '●' : '✕'} ${n}</span>`).join('');
   }
 
@@ -406,7 +465,7 @@ const MainChart = (() => {
     if (mode !== 'flow' || !range) return '';
     let buy = 0, sell = 0, n = 0;
     for (let i = Math.max(0, Math.floor(range.from)); i <= Math.min(candles.length - 1, Math.ceil(range.to)); i++) {
-      const f = FlowData.candle(candles[i].t, endOf(i));
+      const f = flowAt(i);
       if (f?.cells.size) { buy += f.buy; sell += f.sell; n++; }
     }
     if (!n) return '<br><b>On screen: no trades recorded yet</b>';
@@ -416,7 +475,7 @@ const MainChart = (() => {
 
   function flowText(i) {
     if (mode !== 'flow') return '';
-    const f = FlowData.candle(candles[i].t, endOf(i));
+    const f = flowAt(i);
     if (!f) return partsOf(i).length ? `<br>Profile estimated from ${TFS.find(t => t[0] === LOWER[tf])[1]} candles. Buy and sell split not available for past candles.`
       : tf === '1' ? '<br>No past profile on 1m. Choose 5m or higher to fill older candles.' : '<br>No profile data this far back.';
     return `<br>Buy <i style="color:#089981">${money(f.buy)}</i> Sell <i style="color:#f23645">${money(f.sell)}</i> Δ <i style="color:${f.delta >= 0 ? '#089981' : '#f23645'}">${money(f.delta)}</i>${f.partial ? ' · * part of this candle' : ''}`;
@@ -435,10 +494,11 @@ const MainChart = (() => {
 
   function draw() {
     if (!el('tv').clientWidth) return;                     // hidden workspace
+    if (tf === '1s') candles = FlowData.seconds();
     if (!chart) create();
     build();
     feeds();
-    const key = `${cat}|${symbol}|${tf}|${candles[0]?.t}|${builtKey}`;
+    const key = `${cat}|${symbol}|${tf}|${candles[0]?.t}|${tf === '1s' ? FlowData.version : ''}|${builtKey}`;
     if (!candles.length) {
       if (dataKey) { dataKey = ''; candle.setData([]); Object.values(series).forEach(s => s.setData([])); markers.setMarkers([]); }
       lines.forEach(l => candle.removePriceLine(l)); lines = []; lineKey = '';
@@ -450,6 +510,7 @@ const MainChart = (() => {
     const fresh = key !== dataKey;
     if (fresh) {
       candle.setData(bars);
+      chart.timeScale().applyOptions({ secondsVisible: tf === '1s' });
       for (const [k, s] of Object.entries(series)) s.setData(vals[k] || []);
       chart.timeScale().resetTimeScale(); chart.priceScale('right').applyOptions({ autoScale: true });
       if (mode === 'flow') chart.timeScale().applyOptions({ barSpacing: el('tv').clientWidth < 700 ? 74 : 104, rightOffset: 2 });
@@ -463,8 +524,8 @@ const MainChart = (() => {
       // update only the last bars so your scroll and zoom stay put
       const last = candle.data().at(-1)?.time;
       for (const k of ['delta', 'cvd']) series[k]?.setData(vals[k]);      // older candles can change
-      for (const b of bars.slice(-3)) if (b.time >= last) candle.update(b);
-      for (const [k, s] of Object.entries(series)) for (const p of (vals[k] || []).slice(-3)) if (p.time >= last) s.update(p);
+      for (const b of bars.slice(-120)) if (b.time >= last) candle.update(b);
+      for (const [k, s] of Object.entries(series)) if (k !== 'delta' && k !== 'cvd') for (const p of (vals[k] || []).slice(-120)) if (p.time >= last) s.update(p);
     }
     if (mode === 'flow') loadSmall();
     priceLines(); markLiquidations(); legend(); overlay();
