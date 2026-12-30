@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Monitor">
 <title>Bybit Monitor</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <header>
@@ -30,11 +30,12 @@
 <main>
   <div data-tab="trade" class="card full" id="chartbox">
     <div class="bar">
-      <div id="modes"><button data-mode="flow">Order flow</button><button data-mode="candles">Candles</button></div>
+      <div id="modes"><button data-mode="candles">Chart</button><button data-mode="flow">Order flow</button></div>
       <details><summary>Indicators ▾</summary><div id="menu"></div></details>
       <label class="size">Big orders <select id="bubbleSize"></select></label>
       <button id="fit">Reset view</button>
       <button id="full">Full screen</button>
+      <span id="feeds"></span>
     </div>
     <div class="layout">
       <div class="stage"><div id="tv"></div><canvas id="over"></canvas><div id="legend"></div></div>
@@ -145,12 +146,12 @@
   </div>
 </main>
 <footer>Monitoring only. No API key, no orders. Not financial advice.</footer>
-<script src="calc.js"></script>
-<script src="vendor/lightweight-charts.standalone.production.js"></script>
-<script src="flow.js"></script>
-<script src="chart.js"></script>
-<script src="app.js"></script>
-<script src="pro.js"></script>
-<script src="terminal.js"></script>
+<script src="calc.js?v=5"></script>
+<script src="vendor/lightweight-charts.standalone.production.js?v=5"></script>
+<script src="flow.js?v=5"></script>
+<script src="chart.js?v=5"></script>
+<script src="app.js?v=5"></script>
+<script src="pro.js?v=5"></script>
+<script src="terminal.js?v=5"></script>
 </body>
 </html>

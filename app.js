@@ -28,14 +28,24 @@ const clock = t => new Date(t).toLocaleTimeString([], { hour12: false });
 
 /* ---------- data ---------- */
 const LOCAL = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
-const API = LOCAL ? 'api/v5/market/' : 'https://api.bybit.com/v5/market/';   // hosted pages have no proxy
+// hosted pages have no proxy, so ask Bybit directly; bytick.com is Bybit's second official domain
+const HOSTS = LOCAL ? ['api/v5/market/'] : ['https://api.bybit.com/v5/market/', 'https://api.bytick.com/v5/market/'];
+let host = 0;
 
 async function get(path) {
-  const r = await fetch(API + path);
-  if (!r.ok) throw new Error('Bybit request failed (' + r.status + ')');
-  const j = await r.json();
-  if (j.retCode !== 0) throw new Error(j.retMsg);
-  return j.result;
+  let problem;
+  for (let n = 0; n < HOSTS.length; n++) {
+    const i = (host + n) % HOSTS.length;
+    try {
+      const r = await fetch(HOSTS[i] + path, { signal: AbortSignal.timeout?.(12000) });
+      if (!r.ok) throw new Error('Bybit request failed (' + r.status + ')');
+      const j = await r.json();
+      if (j.retCode !== 0) throw new Error(j.retMsg);
+      host = i;
+      return j.result;
+    } catch (e) { problem = e; }
+  }
+  throw problem;
 }
 const toCandle = k => ({ t: +k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5], q: +k[6] });
 const klinePage = async (s, i, end) => (await get(`kline?category=${cat}&symbol=${s}&interval=${i}&limit=1000${end ? '&end=' + end : ''}`)).list.map(toCandle).reverse();
@@ -55,9 +65,11 @@ async function loadCandles(mine) {
   try {
     const c = await klines(symbol, tf);
     if (mine !== session || id !== request) return;
+    if (!c.length) throw new Error('no candles returned');
     candles = c; showError('');
   } catch (e) {
-    if (mine === session) showError(`Could not load ${symbol}: ${e.message}. Check the symbol, your internet, and (on a laptop) that the start window is still open.`);
+    if (mine === session && id === request) setTimeout(() => { if (mine === session && id === request) loadCandles(mine); }, 5000);
+    if (mine === session) showError(`Could not load ${symbol}: ${e.message}. Check the symbol, your internet, and (on a laptop) that the start window is still open. Trying again every 5 seconds.`);
   }
 }
 

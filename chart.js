@@ -2,24 +2,24 @@
 const MainChart = (() => {
   const L = window.LightweightCharts;
   const OPTIONS = [
-    ['vwap', 'VWAP', 1], ['bands', 'VWAP bands', 0], ['ema', 'EMA 20 / 50', 1], ['ema200', 'EMA 200', 0], ['bb', 'Bollinger 20, 2', 0],
-    ['vol', 'Volume', 1], ['profile', 'Volume profile', 1], ['walls', 'Order book walls', 1], ['bubbles', 'Big trades (bubbles)', 1],
-    ['heat', 'Liquidity heatmap', 0], ['liqs', 'Real liquidations', 1], ['zones', 'Liquidation zones (estimate)', 0], ['levels', 'Key levels', 0],
-    ['rsi', 'RSI 14', 1], ['macd', 'MACD', 0], ['delta', 'Delta + CVD (live)', 0]
+    ['vwap', 'VWAP', 1], ['bands', 'VWAP bands', 0], ['ema', 'EMA 20 / 50', 0], ['ema200', 'EMA 200', 0], ['bb', 'Bollinger 20, 2', 0],
+    ['vol', 'Volume', 1], ['profile', 'Volume profile', 1], ['walls', 'Order book walls', 0], ['bubbles', 'Big trades (bubbles)', 0],
+    ['heat', 'Liquidity heatmap', 0], ['liqs', 'Real liquidations', 0], ['zones', 'Liquidation zones (estimate)', 0], ['levels', 'Key levels', 0],
+    ['rsi', 'RSI 14', 0], ['macd', 'MACD', 0], ['delta', 'Delta + CVD (live)', 0]
   ];
   // two views, each remembering its own indicators
   const FLOW_ON = ['vwap', 'profile', 'walls', 'bubbles', 'liqs', 'delta'];
-  let mode = 'flow', on = {};
+  let mode = 'candles', on = {};
   const loadOn = () => {
     on = Object.fromEntries(OPTIONS.map(o => [o[0], mode === 'flow' ? FLOW_ON.includes(o[0]) : !!o[2]]));
-    try { Object.assign(on, JSON.parse(store('indicators-' + mode) || '{}')); } catch {}
+    try { Object.assign(on, JSON.parse(store('layers-' + mode) || '{}')); } catch {}
   };
   let chart, candle, series = {}, lines = [], lineKey = '', markers, dataKey = '', builtKey = '', hover = null;
   const el = id => document.getElementById(id);
   const local = t => t / 1000 - new Date(t).getTimezoneOffset() * 60;    // show your own time zone
 
   function create() {
-    mode = store('chartMode') === 'candles' ? 'candles' : 'flow';
+    mode = store('view') === 'flow' ? 'flow' : 'candles';
     loadOn();
     chart = L.createChart(el('tv'), {
       autoSize: true,
@@ -35,7 +35,7 @@ const MainChart = (() => {
     chart.timeScale().subscribeVisibleLogicalRangeChange(() => requestAnimationFrame(overlay));
     const menu = () => el('menu').innerHTML = OPTIONS.map(([k, n]) => `<label><input type="checkbox" data-k="${k}" ${on[k] ? 'checked' : ''}> ${n}</label>`).join('');
     const setMode = next => {
-      mode = next; store('chartMode', mode); loadOn(); menu(); builtKey = ''; dataKey = '';
+      mode = next; store('view', mode); loadOn(); menu(); builtKey = ''; dataKey = '';
       for (const b of el('modes').children) b.classList.toggle('on', b.dataset.mode === mode);
       drawChart();
     };
@@ -45,7 +45,7 @@ const MainChart = (() => {
     el('bubbleSize').innerHTML = el('minTrade').innerHTML;
     el('minTrade').value = el('bubbleSize').value = store('bubble') || '50000';
     el('bubbleSize').onchange = el('minTrade').onchange = e => { el('minTrade').value = el('bubbleSize').value = e.target.value; store('bubble', e.target.value); overlay(); };
-    el('menu').onchange = e => { on[e.target.dataset.k] = e.target.checked; store('indicators-' + mode, JSON.stringify(on)); builtKey = ''; dataKey = ''; drawChart(); };
+    el('menu').onchange = e => { on[e.target.dataset.k] = e.target.checked; store('layers-' + mode, JSON.stringify(on)); builtKey = ''; dataKey = ''; drawChart(); };
     el('fit').onclick = () => { chart.timeScale().resetTimeScale(); chart.priceScale('right').applyOptions({ autoScale: true }); };
     // iPhone Safari has no element full screen, so fill the page with CSS instead
     el('full').onclick = () => el('full').textContent = el('chartbox').classList.toggle('max') ? 'Exit full screen' : 'Full screen';
@@ -61,7 +61,7 @@ const MainChart = (() => {
     const add = (name, type, opts, pane = 0) => series[name] = chart.addSeries(type, { priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, ...opts }, pane);
     const ln = (name, color, pane, width = 1) => add(name, L.LineSeries, { color, lineWidth: width }, pane);
     if (on.vol) { add('vol', L.HistogramSeries, { priceScaleId: 'vol', priceFormat: { type: 'volume' } }); chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } }); }
-    if (on.vwap) ln('vwap', '#f0b90b', 0, 2);
+    if (on.vwap) add('vwap', L.LineSeries, { color: '#f0b90b', lineWidth: 3, title: 'VWAP', lastValueVisible: true });
     if (on.bands) for (const k of ['u1', 'l1', 'u2', 'l2']) ln(k, '#f0b90b66', 0);
     if (on.ema) { ln('ema20', '#2962ff', 0); ln('ema50', '#ab47bc', 0); }
     if (on.ema200) ln('ema200', '#ff9800', 0);
@@ -157,7 +157,7 @@ const MainChart = (() => {
     if (on.profile) {
       const p = visibleProfile(), max = p && Math.max(...p.bins);
       if (max) p.bins.forEach((v, i) => {
-        const lo = p.lo + i * p.step, len = v / max * plotW * (mode === 'flow' ? 0.16 : 0.22);
+        const lo = p.lo + i * p.step, len = v / max * plotW * (mode === 'flow' ? 0.16 : 0.2);
         bar(lo, lo + p.step, mode === 'flow' ? 0 : plotW - len, len, lo >= p.val && lo < p.vah ? 'rgba(41,98,255,.30)' : 'rgba(120,123,134,.22)');
       });
     }
@@ -166,6 +166,17 @@ const MainChart = (() => {
       for (const x of z) bar(x.price - half, x.price + half, 0, x.w / max * plotW * 0.18, x.side === 'long' ? 'rgba(8,153,129,.35)' : 'rgba(242,54,69,.35)');
     }
     if (mode === 'flow') footprint(g, plotW, plotH, y);
+    if (mode === 'flow' && on.vwap) {
+      g.strokeStyle = '#f0b90b'; g.lineWidth = 2; g.beginPath();
+      let pen = false, prev = null;
+      const range = chart.timeScale().getVisibleLogicalRange(), vw = Calc.vwap(candles, tf);
+      for (let i = Math.max(0, Math.floor(range?.from ?? 0)); i <= Math.min(candles.length - 1, Math.ceil(range?.to ?? 0)); i++) {
+        const x = chart.timeScale().timeToCoordinate(local(candles[i].t)), py = y(vw[i].v), period = Calc.anchorStart(candles[i].t, tf);
+        if (x == null || py == null || vw[i].partial) { pen = false; continue; }
+        g[pen && period === prev ? 'lineTo' : 'moveTo'](x, py); pen = true; prev = period;
+      }
+      g.stroke(); g.lineWidth = 1;
+    }
     if (on.bubbles) {
       // one bubble per candle, price row and side, so the chart stays readable
       const min = +el('minTrade').value, groups = new Map(), step = candles.at(-1).c * 0.0005;
@@ -253,7 +264,7 @@ const MainChart = (() => {
       const est = !live && size ? Calc.rangeProfile(partsOf(i), size.step) : null;
       const rows = live || (est?.size ? new Map([...est].map(([r, v]) => [r, [v, 0]])) : null);
       const filled = rows && bw >= 14;
-      const cx = filled ? x - bw * 0.43 : x, body = filled ? Math.max(3, bw * 0.06) : Math.max(1, bw * 0.6);
+      const cx = filled ? x - bw * 0.43 : x, body = filled ? Math.max(6, bw * 0.08) : Math.max(1, bw * 0.6);
       g.fillStyle = col;
       g.fillRect(cx - 0.5, y(c.h), 1, Math.max(1, y(c.l) - y(c.h)));
       g.fillRect(cx - body / 2, y(Math.max(c.o, c.c)), body, Math.max(1, Math.abs(y(c.o) - y(c.c))));
@@ -330,7 +341,19 @@ const MainChart = (() => {
       if (v != null) parts.push(`<span style="color:${color}">${name} ${k === 'rsi' ? v.toFixed(1) : fp(v)}</span>`);
     }
     el('legend').innerHTML = `<b>${symbol}</b> · ${TFS.find(t => t[0] === tf)[1]} · Bybit ${cat === 'spot' ? 'spot' : 'perpetual'}<br>
-      O <i style="color:${col}">${fp(c.o)}</i> H <i style="color:${col}">${fp(c.h)}</i> L <i style="color:${col}">${fp(c.l)}</i> C <i style="color:${col}">${fp(c.c)} (${ch >= 0 ? '+' : ''}${ch.toFixed(2)}%)</i><br>${parts.join(' ')}${flowText(i)}`;
+      O <i style="color:${col}">${fp(c.o)}</i> H <i style="color:${col}">${fp(c.h)}</i> L <i style="color:${col}">${fp(c.l)}</i> C <i style="color:${col}">${fp(c.c)} (${ch >= 0 ? '+' : ''}${ch.toFixed(2)}%)</i><br>${parts.join(' ')}${profileText()}${flowText(i)}`;
+  }
+
+  function profileText() {
+    const p = on.profile && visibleProfile();
+    return p ? ` <span style="color:#ff7b72">POC ${fp(p.poc)}</span> <span style="color:#6f9bff">VAH ${fp(p.vah)} VAL ${fp(p.val)}</span>` : '';
+  }
+
+  // shows at a glance which live feeds are actually arriving
+  function feeds() {
+    const live = Date.now() - lastMsg < 5000;
+    el('feeds').innerHTML = [['Candles', candles.length], ['Live price', live && candles.length], ['Trades', live && seconds.size], ['Order book', live && book.b.size]]
+      .map(([n, ok]) => `<span class="${ok ? 'ok' : 'no'}">${ok ? '●' : '✕'} ${n}</span>`).join('');
   }
 
   function flowText(i) {
@@ -356,6 +379,7 @@ const MainChart = (() => {
     if (!el('tv').clientWidth) return;                     // hidden workspace
     if (!chart) create();
     build();
+    feeds();
     const key = `${cat}|${symbol}|${tf}|${candles[0]?.t}|${builtKey}`;
     if (!candles.length) {
       if (dataKey) { dataKey = ''; candle.setData([]); Object.values(series).forEach(s => s.setData([])); markers.setMarkers([]); }
@@ -371,7 +395,10 @@ const MainChart = (() => {
       for (const [k, s] of Object.entries(series)) s.setData(vals[k] || []);
       chart.timeScale().resetTimeScale(); chart.priceScale('right').applyOptions({ autoScale: true });
       if (mode === 'flow') chart.timeScale().applyOptions({ barSpacing: el('tv').clientWidth < 700 ? 74 : 104, rightOffset: 2 });
-      else chart.timeScale().applyOptions({ barSpacing: 6, rightOffset: 8 });
+      else {
+        const wide = el('tv').clientWidth, spacingPx = wide < 700 ? 6 : 9;
+        chart.timeScale().applyOptions({ barSpacing: spacingPx, rightOffset: on.profile ? Math.round(wide * 0.2 / spacingPx) : 8 });
+      }
       chart.timeScale().scrollToRealTime();
       dataKey = key;
     } else {

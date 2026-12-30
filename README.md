@@ -25,10 +25,13 @@ Trade, Order flow, Positioning, Scanner, Multi-chart, Journal, or Show all. The 
 ## Chart
 The main chart uses TradingView's open-source [Lightweight Charts](https://github.com/tradingview/lightweight-charts) (Apache 2.0, licence in `vendor/`). Drag to move, scroll or pinch to zoom, and use **Indicators** to turn layers on and off. Bubbles and liquidations on the chart build from when you open the page. The liquidity heatmap shows orders resting now, not their history.
 
+## Chart view
+The default: candles, VWAP, volume and the volume profile of the candles on screen (POC, VAH, VAL). Add more under **Indicators**. The dots beside the buttons show which feeds are arriving: a red ✕ means that data is missing.
+
 ## Order flow view
 Every candle holds its own volume profile (bar length = volume at that price). Candles with collected trades show red/green sell and buy bars. Older ones show blue bars marked `est.`, estimated from smaller candles with no buy/sell split; this needs 3m or higher.
 
-The default chart view. Each candle shows market sells x buys at every price (gold border = busiest price, gold text = 3:1 imbalance), its delta and volume, and lines at the biggest buy and sell orders seen while it formed. The bars right of the newest candle are orders waiting now. Bubbles are big market orders. Use **1m or 5m**.
+The second chart view. Each candle shows market sells x buys at every price (gold border = busiest price, gold text = 3:1 imbalance), its delta and volume, and lines at the biggest buy and sell orders seen while it formed. The bars right of the newest candle are orders waiting now. Bubbles are big market orders. Use **1m or 5m**.
 
 Past candles cannot be filled in: Bybit offers only the latest trades and no past order book. Data builds while the page is open, `*` marks a candle watched only in part, and reloading or changing asset starts again.
 
