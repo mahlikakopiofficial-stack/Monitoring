@@ -66,7 +66,7 @@ const MainChart = (() => {
     el('zoomIn').onclick = () => zoom(1.4);
     el('zoomOut').onclick = () => zoom(1 / 1.4);
     const menu = () => el('menu').innerHTML = OPTIONS.map(([k, n]) => `<label><input type="checkbox" data-k="${k}" ${on[k] ? 'checked' : ''}> ${n}</label>`).join('')
-      + `<label>Volume profile day <select id="profileStart">${[[570, 'NY open 9:30'], [480, 'NY 8:00'], [0, 'NY midnight'], [-1, 'Screen only']].map(([v, n]) => `<option value="${v}" ${v === profileStart() ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`
+      + `<label>Trading day starts <select id="profileStart">${[[570, 'NY open 9:30'], [480, 'NY 8:00'], [0, 'NY midnight'], [-1, 'Profile: screen only']].map(([v, n]) => `<option value="${v}" ${v === profileStart() ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`
       + `<label>Large trade from <select id="largeFrom">${[1e5, 25e4, 5e5, 1e6, 2e6, 5e6].map(v => `<option value="${v}" ${v === largeFrom() ? 'selected' : ''}>${money(v)}</option>`).join('')}</select></label>`;
     const setMode = next => {
       mode = next; store('view', mode); loadOn(); menu(); builtKey = ''; dataKey = '';
@@ -81,7 +81,7 @@ const MainChart = (() => {
     el('bubbleSize').innerHTML = el('minTrade').innerHTML;
     el('minTrade').value = el('bubbleSize').value = store('bubble') || '50000';
     el('bubbleSize').onchange = el('minTrade').onchange = e => { el('minTrade').value = el('bubbleSize').value = e.target.value; store('bubble', e.target.value); overlay(); };
-    el('menu').onchange = e => { if (e.target.id === 'profileStart') { store('profileStart', e.target.value); priceLines(); legend(); return overlay(); } if (e.target.id === 'largeFrom') { store('large', e.target.value); legend(); return overlay(); } on[e.target.dataset.k] = e.target.checked; store('layers-' + mode, JSON.stringify(on)); builtKey = ''; dataKey = ''; drawChart(); };
+    el('menu').onchange = e => { if (e.target.id === 'profileStart') { store('profileStart', e.target.value); setDayStart(); dayVwap.clear(); dayLast = null; if (tf === '1s') loadDayVwap(session).catch(() => {}); window.Pro?.reload(); draw(); priceLines(); return legend(); } if (e.target.id === 'largeFrom') { store('large', e.target.value); legend(); return overlay(); } on[e.target.dataset.k] = e.target.checked; store('layers-' + mode, JSON.stringify(on)); builtKey = ''; dataKey = ''; drawChart(); };
     el('fit').onclick = () => { chart.timeScale().resetTimeScale(); chart.priceScale('right').applyOptions({ autoScale: true }); };
     // iPhone Safari has no element full screen, so fill the page with CSS instead
     el('full').onclick = () => el('full').textContent = el('chartbox').classList.toggle('max') ? 'Exit full screen' : 'Full screen';
@@ -150,8 +150,9 @@ const MainChart = (() => {
       // the same per-candle numbers as the order flow view; empty where nothing was collected
       let cvd = 0;
       const flow = candles.map((c, i) => { const f = flowAt(i); return f?.cells.size ? f : null; });
+      const newDay = i => i > 0 && !['D', 'W', 'M'].includes(tf) && Calc.sessionStart(candles[i].t, Calc.start) !== Calc.sessionStart(candles[i - 1].t, Calc.start);
       out.delta = candles.map((c, i) => flow[i] ? { time: local(c.t), value: flow[i].delta, color: flow[i].delta >= 0 ? '#089981' : '#f23645' } : { time: local(c.t) });
-      out.cvd = candles.map((c, i) => flow[i] ? { time: local(c.t), value: cvd += flow[i].delta } : { time: local(c.t) });
+      out.cvd = candles.map((c, i) => { if (newDay(i)) cvd = 0; return flow[i] ? { time: local(c.t), value: cvd += flow[i].delta } : { time: local(c.t) }; });
     }
     return out;
   }
@@ -604,7 +605,7 @@ const MainChart = (() => {
     if (!chart) create();
     build();
     feeds(); footer();
-    const key = `${cat}|${symbol}|${tf}|${candles[0]?.t}|${tf === '1s' ? FlowData.version : ''}|${builtKey}`;
+    const key = `${cat}|${symbol}|${tf}|${Calc.start}|${candles[0]?.t}|${tf === '1s' ? FlowData.version : ''}|${builtKey}`;
     if (!candles.length) {
       if (dataKey) { dataKey = ''; candle.setData([]); Object.values(series).forEach(s => s.setData([])); markers.setMarkers([]); }
       lines.forEach(l => candle.removePriceLine(l)); lines = []; lineKey = '';

@@ -26,8 +26,9 @@ window.Pro = (() => {
       perp && part(`funding/history?category=linear&symbol=${s}&limit=60`, l => stats.funding = l.map(x => ({ t: +x.fundingRateTimestamp, v: +x.fundingRate * 100 })).reverse()),
       (async () => {
         try {
-          const [d, w] = await Promise.all([klines(s, 'D'), klines(s, 'W')]);
-          if (mine === generation) levels = Calc.keyLevels(d, w);
+          // days and weeks start when the trading day does, like VWAP and the volume profile
+          const cs = await klines(s, '30');
+          if (mine === generation) levels = Calc.keyLevels(Calc.group(cs, '1'), Calc.group(cs, '120'));
         } catch {}
       })()
     ]);
@@ -172,6 +173,6 @@ window.Pro = (() => {
   };
   setInterval(() => { drawAll(); checkAlerts(); }, 1000);
   setInterval(load, 60000);
-  return { trade, reset, levels: () => levels };
+  return { trade, reset, reload: load, levels: () => levels };
 })();
 window.Pro.reset();

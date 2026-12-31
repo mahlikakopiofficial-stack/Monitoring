@@ -95,3 +95,16 @@ test('New York sessions start at 9:30 local, winter and summer', () => {
   const cs = [k(Date.UTC(2026, 11, 30, 14), 1, 1, 1, 1, 1), k(Date.UTC(2026, 11, 30, 15), 1, 1, 1, 1, 1)];
   assert.equal(C.sessions(cs, 570).length, 2);
 });
+test('VWAP, days and weeks follow the New York trading day', () => {
+  C.start = 570;
+  const at = (d, h, m = 0) => Date.UTC(2026, 11, d, h, m);
+  assert.equal(C.anchorStart(at(31, 14), '5'), at(30, 14, 30));
+  assert.equal(C.anchorStart(at(31, 15), '240'), at(28, 14, 30));   // week from Monday's open
+  const r = C.vwap([k(at(31, 14), 10, 10, 10, 10, 1), k(at(31, 14, 30), 50, 50, 50, 50, 1)], '30');
+  assert.equal(r[1].v, 50);
+  const days = C.group([k(at(31, 14), 1, 9, 0, 5, 1), k(at(31, 14, 30), 6, 7, 5, 6, 1), k(at(31, 15), 6, 12, 4, 8, 1)], '1');
+  assert.deepEqual(days.map(x => [x.o, x.h, x.l, x.c]), [[1, 9, 0, 5], [6, 12, 4, 8]]);
+  const march = d => Date.UTC(2026, 2, d, 20);                      // clocks change inside this week
+  assert.equal(C.anchorStart(march(6), '240'), C.anchorStart(march(8), '240'));
+  C.start = null;
+});

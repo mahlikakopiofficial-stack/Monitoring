@@ -5,6 +5,9 @@ const store = (k, v) => { try { if (v === undefined) return localStorage.getItem
 
 let cat = store('cat') === 'spot' ? 'spot' : 'linear';    // perpetuals or spot
 let symbol = store('symbol') || 'BTCUSDT', tf = store('tf') || '15';
+// VWAP, volume profile, key levels and CVD all restart at the same time each day (New York)
+const setDayStart = () => { const s = +(store('profileStart') ?? 570); Calc.start = s < 0 ? 570 : s; };
+setDayStart();
 let candles = [];
 let book, trades, seconds, heat, liqs, ticker, mtf, ws, session = 0, lastMsg = 0;
 let startedAt = Date.now();

@@ -1,7 +1,16 @@
 /* Pure calculations (no DOM) so they can be tested with Node. */
 const Calc = {
   // candle = {t,o,h,l,c,v,q}  (q = turnover in quote currency)
+  // start = minutes after New York midnight when the trading day begins; null keeps UTC days
+  start: null,
   anchorStart(t, tf) {
+    if (this.start != null && !['D', 'W', 'M'].includes(tf)) {
+      const open = this.sessionStart(t, this.start);
+      if (!(+tf >= 120)) return open;
+      // Monday's session of that New York week
+      const local = open + this.nyOffset(open), monday = local - ((new Date(local).getUTCDay() + 6) % 7) * 86400000;
+      return monday - this.nyOffset(monday - this.nyOffset(monday));
+    }
     const d = new Date(t), day = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
     if (tf === 'W' || tf === 'M') return Date.UTC(d.getUTCFullYear(), 0, 1);
     if (tf === 'D') return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
@@ -13,7 +22,7 @@ const Calc = {
     if (tf === 'D') return 'monthly';
     return +tf >= 120 ? 'weekly' : 'daily';
   },
-  // VWAP and standard deviation, restarting at each anchor period (UTC).
+  // VWAP and standard deviation, restarting at each anchor period.
   // partial = history does not reach back to the start of that period.
   vwap(cs, tf) {
     let key = null, pv = 0, v = 0, p2v = 0, partial = false;
@@ -187,6 +196,16 @@ const Calc = {
     let a = tr.slice(0, n).reduce((s, x) => s + x, 0) / Math.min(n, tr.length);
     for (const x of tr.slice(n)) a = (a * (n - 1) + x) / n;
     return a;
+  },
+  // joins small candles into trading days (tf '1') or weeks (tf '120')
+  group(cs, tf) {
+    const out = [];
+    for (const c of cs) {
+      const t = this.anchorStart(c.t, tf), bar = out.at(-1);
+      if (bar?.t !== t) out.push({ t, o: c.o, h: c.h, l: c.l, c: c.c });
+      else { bar.h = Math.max(bar.h, c.h); bar.l = Math.min(bar.l, c.l); bar.c = c.c; }
+    }
+    return out;
   },
   keyLevels(days, weeks) {
     const out = [], add = (name, short, price) => out.push({ name, short, price });

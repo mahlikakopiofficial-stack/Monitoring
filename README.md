@@ -85,3 +85,5 @@ The tag under the current price counts down to the candle close. The bar below t
 ## Checking a wall
 
 Turn on **Order book walls** under Indicators. Each wall shows its size, how long it has stood and how much has traded into it. A yellow notice appears when a nearby wall is removed without much trading. Bybit publishes only the total size at a price, not the number of orders, so this cannot prove a wall is genuine.
+
+VWAP, the volume profile, key levels and CVD restart together when the trading day starts (New York open by default). The setting is **Trading day starts** under Indicators. Daily and longer candles keep calendar periods.
