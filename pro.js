@@ -54,7 +54,7 @@ window.Pro = (() => {
     spark('fundChart', stats.funding, v => v.toFixed(4) + '%', 0);
     let note = 'Waiting for data…';
     const o = stats.oi;
-    if (o.length > 12 && candles.length) {
+    if (o.length > 12 && candles.length > 1) {
       const from = o[o.length - 13].t, old = candles.find(c => c.t >= from);
       if (old && old.t - from < 2 * (candles[1].t - candles[0].t)) {
         const up = candles[candles.length - 1].c >= old.o, more = o[o.length - 1].v >= o[o.length - 13].v;

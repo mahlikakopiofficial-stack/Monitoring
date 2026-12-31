@@ -115,11 +115,13 @@ function setTf(next) {
 }
 const markTf = () => [...$('tfs').children].forEach(b => b.classList.toggle('on', b.dataset.tf === tf));
 
+let openedAt = 0;
 function connect(mine) {
   ws = new WebSocket('wss://stream.bybit.com/v5/public/' + cat);
   const sock = ws;
   let ping;
   sock.onopen = () => {
+    openedAt = Date.now();
     const args = [`orderbook.1000.${symbol}`, `publicTrade.${symbol}`, `tickers.${symbol}`];
     if (tf !== '1s') args.push(`kline.${tf}.${symbol}`);
     if (cat === 'linear') args.push(`allLiquidation.${symbol}`);
@@ -369,6 +371,7 @@ function drawLiqMap() {
   if (cat === 'spot') return;
   const { g, w, h } = ctx2d('liqmap');
   if (!candles.length) return text(g, 'Loading…', 10, 20);
+  if (tf === '1s') return text(g, 'Choose 1m or higher for this estimate.', 10, 20);
   const z = Calc.liqZones(candles.slice(-500)), px = candles[candles.length - 1].c;
   const lo = px * 0.88, hi = px * 1.12, y = p => (hi - p) / (hi - lo) * h;
   const max = Math.max(1, ...z.map(x => x.w));
@@ -390,8 +393,11 @@ function drawChecks() {
   const cards = [];
   const add = (label, up, value) => cards.push(`<div class="check ${up == null ? '' : up ? 'up' : 'down'}"><span>${label}</span><b>${value}</b></div>`);
   if (candles.length) {
-    const c = candles[candles.length - 1].c, v = vwapNow().at(-1).v, p = Calc.profile(candles.slice(-120), 70);
-    add('Price vs VWAP', c >= v, `${c >= v ? 'Above' : 'Below'} ${((c / v - 1) * 100).toFixed(2)}%`);
+    const c = candles[candles.length - 1].c, { v, partial } = vwapNow().at(-1);
+    // the same volume profile as the one drawn on the chart, so the two never disagree
+    const p = MainChart.profile() || Calc.profile(candles.slice(-120), 70);
+    if (partial) add('Price vs VWAP', null, 'Not enough history');
+    else add('Price vs VWAP', c >= v, `${c >= v ? 'Above' : 'Below'} ${((c / v - 1) * 100).toFixed(2)}%`);
     add('Volume profile', c > p.vah ? true : c < p.val ? false : null, c > p.vah ? 'Above value area' : c < p.val ? 'Below value area' : 'Inside value area');
   }
   const f = flowSum(300);
@@ -465,3 +471,5 @@ setInterval(() => run(drawChart, drawHeat, drawDepth), 500);
 setInterval(() => loadMtf(session), 60000);
 setInterval(() => { if (tf === '1s') loadDayVwap(session).catch(() => {}); }, 30000);
 setInterval(loadMarket, 10000);
+// a phone or Wi-Fi can drop the feed without closing it: reconnect after 30 silent seconds
+setInterval(() => { if (ws?.readyState === 1 && Date.now() - Math.max(lastMsg, openedAt) > 30000) ws.close(); }, 5000);

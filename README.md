@@ -77,3 +77,5 @@ Big-order bubbles, order flow inside candles, order book walls and liquidations 
 - **1s:** built from live trades, because Bybit has no candles below 1 minute. They start from the latest trades and grow while the page is open.
 - **Order blocks:** the last opposite candle before a strong move that breaks the recent high or low. A block disappears once a candle closes through it. This is a common chart rule, not data about anyone's orders.
 - **Large and block trades:** diamonds for orders above the size chosen under Indicators, and for trades Bybit flags as block trades. Bybit does not say who traded, so size cannot prove an institution.
+
+The volume profile is drawn on the left side of the chart and covers the candles on screen. The summary strip above the chart uses the same profile.

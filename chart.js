@@ -187,12 +187,12 @@ const MainChart = (() => {
       const p = visibleProfile(), max = p && Math.max(...p.bins);
       if (max) p.bins.forEach((v, i) => {
         const lo = p.lo + i * p.step, len = v / max * plotW * (mode === 'flow' ? 0.16 : 0.2);
-        bar(lo, lo + p.step, mode === 'flow' ? 0 : plotW - len, len, lo >= p.val && lo < p.vah ? 'rgba(41,98,255,.30)' : 'rgba(120,123,134,.22)');
+        bar(lo, lo + p.step, 0, len, lo >= p.val && lo < p.vah ? 'rgba(41,98,255,.30)' : 'rgba(120,123,134,.22)');
       });
     }
-    if (on.zones && cat === 'linear') {
+    if (on.zones && cat === 'linear' && tf !== '1s') {
       const z = Calc.liqZones(candles.slice(-500)), max = Math.max(1, ...z.map(x => x.w)), half = candles.at(-1).c * 0.0015;
-      for (const x of z) bar(x.price - half, x.price + half, 0, x.w / max * plotW * 0.18, x.side === 'long' ? 'rgba(8,153,129,.35)' : 'rgba(242,54,69,.35)');
+      for (const x of z) bar(x.price - half, x.price + half, plotW * (1 - x.w / max * 0.18), x.w / max * plotW * 0.18, x.side === 'long' ? 'rgba(8,153,129,.35)' : 'rgba(242,54,69,.35)');
     }
     if (on.ob) orderBlocks(g, plotW, y);
     if (mode === 'flow') footprint(g, plotW, plotH, y);
@@ -281,6 +281,7 @@ const MainChart = (() => {
     const to = last >= candles.length - 1 ? Infinity : candles[last + 1]?.t ?? Infinity;
     let buy = 0, sell = 0, blocks = 0;
     for (const t of FlowData.big) if (isLarge(t) && t.t >= from && t.t < to) { if (t.block) blocks += t.usd; else if (t.buy) buy += t.usd; else sell += t.usd; }
+    if (!buy && !sell && !blocks) return '';          // no empty line on small screens
     return `<br>Large ${money(largeFrom())}+ on screen: <i style="color:#089981">buy ${money(buy)}</i> <i style="color:#f23645">sell ${money(sell)}</i>${blocks ? ` <span style="color:#b06cff">block ${money(blocks)}</span>` : ''}`;
   }
 
@@ -516,7 +517,7 @@ const MainChart = (() => {
       if (mode === 'flow') chart.timeScale().applyOptions({ barSpacing: el('tv').clientWidth < 700 ? 74 : 104, rightOffset: 2 });
       else {
         const wide = el('tv').clientWidth, spacingPx = wide < 700 ? 6 : 9;
-        chart.timeScale().applyOptions({ barSpacing: spacingPx, rightOffset: on.profile ? Math.round(wide * 0.2 / spacingPx) : 8 });
+        chart.timeScale().applyOptions({ barSpacing: spacingPx, rightOffset: 8 });
       }
       chart.timeScale().scrollToRealTime();
       dataKey = key;
@@ -530,7 +531,7 @@ const MainChart = (() => {
     if (mode === 'flow') loadSmall();
     priceLines(); markLiquidations(); legend(); overlay();
   }
-  return { draw };
+  return { draw, profile: () => chart && candles.length ? visibleProfile() : null };
 })();
 function drawChart() { MainChart.draw(); }
 
