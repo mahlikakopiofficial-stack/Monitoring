@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Monitor">
 <title>Bybit Monitor</title>
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
 <header>
@@ -36,6 +36,7 @@
       <button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomIn" aria-label="Zoom in">+</button>
       <button id="fit">Reset view</button>
       <button id="full">Full screen</button>
+      <button id="alertsBtn" title="Sound when the price reaches a level">🔕 Alerts off</button>
       <span id="feeds"></span>
     </div>
     <div id="key" hidden>
@@ -48,7 +49,7 @@
     </div>
     <div class="layout">
       <div class="main">
-        <div class="stage"><div id="tv"></div><canvas id="over"></canvas><div id="legend"></div></div>
+        <div class="stage"><div id="tv"></div><canvas id="over"></canvas><div id="legend"></div><div id="toast" hidden></div></div>
         <div id="foot"></div>
       </div>
       <aside><table><tbody id="watch"></tbody></table></aside>
@@ -158,12 +159,12 @@
   </div>
 </main>
 <footer>Monitoring only. No API key, no orders. Not financial advice.</footer>
-<script src="calc.js?v=14"></script>
-<script src="vendor/lightweight-charts.standalone.production.js?v=14"></script>
-<script src="flow.js?v=14"></script>
-<script src="chart.js?v=14"></script>
-<script src="app.js?v=14"></script>
-<script src="pro.js?v=14"></script>
-<script src="terminal.js?v=14"></script>
+<script src="calc.js?v=15"></script>
+<script src="vendor/lightweight-charts.standalone.production.js?v=15"></script>
+<script src="flow.js?v=15"></script>
+<script src="chart.js?v=15"></script>
+<script src="app.js?v=15"></script>
+<script src="pro.js?v=15"></script>
+<script src="terminal.js?v=15"></script>
 </body>
 </html>

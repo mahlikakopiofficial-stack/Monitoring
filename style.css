@@ -73,3 +73,4 @@ aside{border-left:1px solid #2a2e39;height:calc(100vh - 210px);min-height:460px;
 @media(max-width:700px){#key{font-size:11px}}
 #foot{display:flex;flex-wrap:wrap;gap:3px 16px;padding:6px 10px;font-size:12px;border-top:1px solid #2a2e39;color:#d1d4dc;font-variant-numeric:tabular-nums}#foot i{font-style:normal;color:#8b92a3}.layout .main{min-width:0}
 @media(max-width:700px){#foot{font-size:11px;gap:3px 12px}}
+#toast{position:absolute;z-index:6;left:50%;bottom:44px;transform:translateX(-50%);width:max-content;max-width:92%;background:#f0b90b;color:#111;border-radius:8px;padding:8px 12px;font-size:13px;cursor:pointer;box-shadow:0 4px 16px #0009}#toast div+div{margin-top:4px}

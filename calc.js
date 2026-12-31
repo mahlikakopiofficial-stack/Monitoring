@@ -90,6 +90,18 @@ const Calc = {
     }
     return out;
   },
+  // Which levels the price has just reached. state remembers the side of each level the price was on,
+  // so moving levels such as VWAP work too, and a level stays quiet for a while after it rings.
+  levelHits(state, price, levels, now, quiet = 300000) {
+    const hits = [];
+    for (const l of levels) {
+      const above = price >= l.price, seen = state.get(l.id);
+      if (!seen) { state.set(l.id, { above, at: -Infinity }); continue; }
+      if (seen.above !== above && now - seen.at >= quiet) { seen.at = now; hits.push({ ...l, from: seen.above ? 'above' : 'below' }); }
+      seen.above = above;
+    }
+    return hits;
+  },
   // Order blocks: the last opposite candle before a strong move that breaks the recent high or low.
   // Only closed candles count, and a block is dropped once a candle closes through it.
   orderBlocks(cs, keep = 3) {

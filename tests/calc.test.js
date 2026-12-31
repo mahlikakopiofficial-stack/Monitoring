@@ -108,3 +108,10 @@ test('VWAP, days and weeks follow the New York trading day', () => {
   assert.equal(C.anchorStart(march(6), '240'), C.anchorStart(march(8), '240'));
   C.start = null;
 });
+test('level alerts ring when price reaches a level, then stay quiet for a while', () => {
+  const state = new Map(), lv = [{ id: 'x', name: 'VAL', price: 100 }], at = (p, t) => C.levelHits(state, p, lv, t).map(h => h.from);
+  assert.deepEqual(at(105, 0), []);                  // first look never rings
+  assert.deepEqual(at(99, 1000), ['above']);
+  assert.deepEqual(at(101, 2000), []);               // still quiet
+  assert.deepEqual(at(99, 400000), ['above']);
+});

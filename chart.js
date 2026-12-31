@@ -5,7 +5,7 @@ const MainChart = (() => {
     ['vwap', 'VWAP', 1], ['bands', 'VWAP bands', 0], ['ema', 'EMA 20 / 50', 0], ['ema200', 'EMA 200', 0], ['bb', 'Bollinger 20, 2', 0],
     ['vol', 'Volume', 1], ['profile', 'Volume profile', 1], ['walls', 'Order book walls', 0], ['bubbles', 'Big trades (bubbles)', 0],
     ['heat', 'Liquidity heatmap', 0], ['liqs', 'Real liquidations', 0], ['zones', 'Liquidation zones (estimate)', 0], ['levels', 'Key levels', 0],
-    ['ob', 'Order blocks', 1], ['inst', 'Large and block trades', 1],
+    ['ob', 'Order blocks', 1], ['prior', 'Previous day POC / VAH / VAL', 1], ['inst', 'Large and block trades', 1],
     ['rsi', 'RSI 14', 0], ['macd', 'MACD', 0], ['delta', 'Delta + CVD (live)', 0]
   ];
   // two views, each remembering its own indicators
@@ -77,6 +77,13 @@ const MainChart = (() => {
     menu();
     for (const b of el('modes').children) b.classList.toggle('on', b.dataset.mode === mode);
     el('key').hidden = mode !== 'flow';
+    alertsLabel();
+    el('alertsBtn').onclick = () => {
+      store('levelAlerts', alertsOn() ? 'off' : 'on'); alertsLabel(); heard.clear(); recent = []; showAlerts();
+      if (alertsOn()) { beep(); try { Notification.requestPermission(); } catch {} }   // phones allow sound only after a tap
+    };
+    addEventListener('pointerdown', () => { if (alertsOn()) { audio ||= new AudioContext(); audio.resume(); } });
+    el('toast').onclick = () => { recent = []; showAlerts(); };
     el('modes').onclick = e => { if (e.target.dataset.mode) setMode(e.target.dataset.mode); };
     el('bubbleSize').innerHTML = el('minTrade').innerHTML;
     el('minTrade').value = el('bubbleSize').value = store('bubble') || '50000';
@@ -165,6 +172,71 @@ const MainChart = (() => {
     return `<br><b style="color:#f0b90b">⚠ ${p.side === 'b' ? 'Buy' : 'Sell'} wall ${money(p.usd)} at ${fp(p.price)} pulled</b> ${Calc.age(Date.now() - p.t)} ago, ${p.traded >= 1000 ? `only ${money(p.traded)} traded` : 'no trades into it'}`;
   }
 
+  // Yesterday's profile (the trading day before this one), from 5m candles so every timeframe agrees
+  let prior = { key: '', at: 0, value: null };
+  function priorProfile() {
+    const open = Calc.sessionStart(Date.now(), Calc.start), key = `${cat}|${symbol}|${open}`;
+    if (prior.key !== key) prior = { key, at: 0, value: null };
+    if (!prior.value && Date.now() - prior.at > 30000) {
+      prior.at = Date.now();
+      klines(symbol, '5').then(cs => {
+        const from = Calc.sessionStart(open - 1, Calc.start), day = cs.filter(c => c.t >= from && c.t < open);
+        // a market listed part way through that day has no complete profile
+        if (prior.key === key && day.length && cs[0].t <= from) prior.value = Calc.profile(day, 70);
+      }).catch(() => {});
+    }
+    return prior.value;
+  }
+
+  // alerts when the price reaches a level
+  const heard = new Map();
+  let audio = null, recent = [], watching = '';
+  const alertsOn = () => store('levelAlerts') === 'on';
+  function beep() {
+    try {
+      audio ||= new AudioContext(); audio.resume();
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.connect(g); g.connect(audio.destination); o.frequency.value = 880; g.gain.value = 0.2;
+      o.start(); o.stop(audio.currentTime + 0.35);
+    } catch {}
+  }
+  function alertLevels() {
+    const out = [], add = (name, price, id = name) => price > 0 && out.push({ id: `${cat}|${symbol}|${id}`, name, price });
+    const v = vwapNow().at(-1), p = visibleProfile(), y = priorProfile();
+    if (v && !v.partial) add('VWAP', v.v);
+    if (p) { add('POC', p.poc); add('VAH', p.vah); add('VAL', p.val); }
+    if (y) { add('yesterday POC', y.poc); add('yesterday VAH', y.vah); add('yesterday VAL', y.val); }
+    for (const b of Calc.orderBlocks(candles.slice(-500))) {
+      const edge = b.bull ? b.hi : b.lo;
+      add(`${b.bull ? 'Bull' : 'Bear'} order block`, edge, `ob|${tf}|${b.t}`);
+    }
+    // only walls that have stood for a while, so a flickering one stays silent
+    for (const [side, name] of [[walls.b, 'buy wall'], [walls.a, 'sell wall']])
+      [...side].filter(([, w]) => Date.now() - w.since >= 30000).sort((a, b) => b[1].usd - a[1].usd).slice(0, 2)
+        .forEach(([price, w]) => add(`${money(w.usd)} ${name}`, price, `${name}|${price}`));
+    return out;
+  }
+  function showAlerts() {
+    recent = recent.filter(a => Date.now() - a.t < 20000).slice(-3);
+    el('toast').hidden = !recent.length;
+    el('toast').innerHTML = recent.map(a => `<div>🔔 ${a.text}</div>`).join('');
+  }
+  function watchLevels() {
+    showAlerts();
+    // a different market or timeframe moves the levels, so start watching afresh instead of ringing
+    if (watching !== `${cat}|${symbol}|${tf}`) { watching = `${cat}|${symbol}|${tf}`; heard.clear(); return; }
+    const price = +ticker.lastPrice;
+    if (!alertsOn() || !price || !candles.length || Date.now() - lastMsg > 5000) return;
+    const hits = Calc.levelHits(heard, price, alertLevels(), Date.now());
+    if (!hits.length) return;
+    for (const h of hits) recent.push({ t: Date.now(), text: `<b>${symbol}</b> reached ${h.name} ${fp(h.price)} from ${h.from}` });
+    beep(); if (navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.(300);
+    try { if (Notification.permission === 'granted') new Notification(`${symbol} reached ${hits.map(h => h.name).join(', ')}`); } catch {}
+    showAlerts();
+  }
+  setInterval(watchLevels, 1000);
+  const alertsLabel = () => { el('alertsBtn').textContent = alertsOn() ? '🔔 Alerts on' : '🔕 Alerts off'; el('alertsBtn').classList.toggle('on', alertsOn()); };
+
   function priceLines() {
     const want = [];
     const m = mid();
@@ -178,6 +250,9 @@ const MainChart = (() => {
       if (p) want.push({ price: p.poc, color: '#ff7b72', title: 'POC', lineStyle: 2, lineWidth: 1 },
         { price: p.vah, color: '#2962ff', title: 'VAH', lineStyle: 2, lineWidth: 1 }, { price: p.val, color: '#2962ff', title: 'VAL', lineStyle: 2, lineWidth: 1 });
     }
+    const y = on.prior && priorProfile();
+    if (y) want.push({ price: y.poc, color: '#e0a3ff', title: 'Yday POC', lineStyle: 3, lineWidth: 1 },
+      { price: y.vah, color: '#b06cff', title: 'Yday VAH', lineStyle: 3, lineWidth: 1 }, { price: y.val, color: '#b06cff', title: 'Yday VAL', lineStyle: 3, lineWidth: 1 });
     const key = JSON.stringify(want);
     if (key === lineKey) return;
     lineKey = key;
@@ -637,7 +712,7 @@ const MainChart = (() => {
     if (mode === 'flow') loadSmall();
     priceLines(); markLiquidations(); legend(); overlay();
   }
-  return { draw, profile: () => chart && candles.length ? visibleProfile() : null };
+  return { draw, beep, profile: () => chart && candles.length ? visibleProfile() : null };
 })();
 function drawChart() { MainChart.draw(); }
 

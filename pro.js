@@ -129,12 +129,7 @@ window.Pro = (() => {
   }
 
   /* ----- alerts ----- */
-  function beep() {
-    try {
-      const a = new AudioContext(), o = a.createOscillator();
-      o.connect(a.destination); o.frequency.value = 880; o.start(); o.stop(a.currentTime + 0.6);
-    } catch {}
-  }
+  const beep = () => MainChart.beep();
   function drawAlerts() {
     $('alerts').innerHTML = alerts.map((a, i) => `<tr class="${a.hit ? 'hit' : ''}"><td>${a.s}${a.c === 'spot' ? ' spot' : ''}</td><td>${a.above ? '≥' : '≤'} ${a.price}</td><td>${a.hit ? 'Triggered ' + clock(a.hit) : 'Watching'}</td><td><button data-i="${i}">Remove</button></td></tr>`).join('') || '<tr><td colspan="4">No alerts</td></tr>';
   }

@@ -87,3 +87,9 @@ The tag under the current price counts down to the candle close. The bar below t
 Turn on **Order book walls** under Indicators. Each wall shows its size, how long it has stood and how much has traded into it. A yellow notice appears when a nearby wall is removed without much trading. Bybit publishes only the total size at a price, not the number of orders, so this cannot prove a wall is genuine.
 
 VWAP, the volume profile, key levels and CVD restart together when the trading day starts (New York open by default). The setting is **Trading day starts** under Indicators. Daily and longer candles keep calendar periods.
+
+## Yesterday's levels and alerts
+
+**Yday POC, VAH and VAL** are the volume profile of the previous trading day.
+
+Tap **Alerts** to switch on a sound and a banner when the price reaches VWAP, today's or yesterday's POC, VAH or VAL, an order block, or a wall that has stood for 30 seconds. A level stays quiet for 5 minutes after it rings. Alerts work only while the page is open and in front; on iPhone the silent switch may mute the sound.
