@@ -26,6 +26,22 @@ const MainChart = (() => {
     return a;
   }
   const local = t => t / 1000 - new Date(t).getTimezoneOffset() * 60;    // show your own time zone
+  // chart times are already shifted to your time zone, so read them as UTC
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const two = n => String(n).padStart(2, '0');
+  const dayText = d => `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+  const timeText = d => `${two(d.getUTCHours())}:${two(d.getUTCMinutes())}` + (tf === '1s' ? `:${two(d.getUTCSeconds())}` : '');
+  const crosshairTime = t => {
+    const d = new Date(t * 1000);
+    return `${dayText(d)} '${String(d.getUTCFullYear()).slice(2)}` + (['D', 'W', 'M'].includes(tf) ? '' : `  ${timeText(d)}`);
+  };
+  const tickText = (t, type) => {            // 0 year, 1 month, 2 day, 3 and 4 time of day
+    const d = new Date(t * 1000);
+    return type === 0 ? String(d.getUTCFullYear()) : type === 1 ? MONTHS[d.getUTCMonth()] : type === 2 ? `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}` : timeText(d);
+  };
+  const serverNow = () => Date.now() + clockSkew;
+  const timeLeft = () => tf === '1s' || !candles.length ? null : Calc.countdown(Calc.candleEnd(candles.at(-1).t, tf) - serverNow());
 
   function create() {
     mode = store('view') === 'flow' ? 'flow' : 'candles';
@@ -36,7 +52,8 @@ const MainChart = (() => {
       grid: { vertLines: { color: '#1f2430' }, horzLines: { color: '#1f2430' } },
       crosshair: { mode: L.CrosshairMode.Normal },
       rightPriceScale: { borderColor: '#2a2e39' },
-      timeScale: { borderColor: '#2a2e39', timeVisible: true, secondsVisible: false, rightOffset: 8 }
+      timeScale: { borderColor: '#2a2e39', timeVisible: true, secondsVisible: false, rightOffset: 8, tickMarkFormatter: tickText },
+      localization: { timeFormatter: crosshairTime }
     });
     candle = chart.addSeries(L.CandlestickSeries, { upColor: '#089981', downColor: '#f23645', borderVisible: false, wickUpColor: '#089981', wickDownColor: '#f23645' });
     markers = L.createSeriesMarkers(candle, []);
@@ -235,6 +252,26 @@ const MainChart = (() => {
     }
     if (on.inst) largeTrades(g, y);
     g.restore();
+    countdownTag(g, plotW, plotH, w, y);
+  }
+
+  // time left in the newest candle, under the current price on the price scale
+  function countdownTag(g, plotW, plotH, w, y) {
+    const left = timeLeft(), c = candles.at(-1), py = y(c.c);
+    if (!left || py == null || py < 0 || py > plotH - 28) return;
+    g.fillStyle = c.c >= c.o ? '#089981' : '#f23645'; g.fillRect(plotW + 1, py + 10, w - plotW - 1, 17);
+    g.font = '11px system-ui'; g.textAlign = 'center'; g.fillStyle = '#fff';
+    g.fillText(left, plotW + (w - plotW) / 2, py + 22);
+  }
+
+  // date, clock and the day's range under the chart
+  function footer() {
+    const now = serverNow(), d = new Date(local(now) * 1000), offset = -new Date(now).getTimezoneOffset() / 60;
+    const left = timeLeft(), high = +ticker.highPrice24h, low = +ticker.lowPrice24h, turnover = +ticker.turnover24h;
+    const clock = `${two(d.getUTCHours())}:${two(d.getUTCMinutes())}:${two(d.getUTCSeconds())}`;
+    el('foot').innerHTML = [`<b>${dayText(d)} ${d.getUTCFullYear()}</b>`, `${clock} <i>UTC${offset >= 0 ? '+' : ''}${offset}</i>`,
+      left && `<i>Candle closes in</i> <b>${left}</b>`, high && low && `<i>24h high</i> ${fp(high)} <i>low</i> ${fp(low)}`,
+      turnover && `<i>24h volume</i> ${money(turnover)}`].filter(Boolean).map(x => `<span>${x}</span>`).join('');
   }
 
   function orderBlocks(g, plotW, y) {
@@ -498,7 +535,7 @@ const MainChart = (() => {
     if (tf === '1s') candles = FlowData.seconds();
     if (!chart) create();
     build();
-    feeds();
+    feeds(); footer();
     const key = `${cat}|${symbol}|${tf}|${candles[0]?.t}|${tf === '1s' ? FlowData.version : ''}|${builtKey}`;
     if (!candles.length) {
       if (dataKey) { dataKey = ''; candle.setData([]); Object.values(series).forEach(s => s.setData([])); markers.setMarkers([]); }

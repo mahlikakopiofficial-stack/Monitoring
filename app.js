@@ -115,7 +115,7 @@ function setTf(next) {
 }
 const markTf = () => [...$('tfs').children].forEach(b => b.classList.toggle('on', b.dataset.tf === tf));
 
-let openedAt = 0;
+let openedAt = 0, clockSkew = 0;          // Bybit's clock minus this device's clock
 function connect(mine) {
   ws = new WebSocket('wss://stream.bybit.com/v5/public/' + cat);
   const sock = ws;
@@ -137,6 +137,7 @@ function connect(mine) {
     if (m.success === false) return showError('Bybit refused the subscription: ' + m.ret_msg);
     if (!m.topic) return;
     lastMsg = Date.now();
+    if (m.ts) clockSkew = m.ts - lastMsg;
     if (m.topic.startsWith('orderbook')) Calc.applyBook(book, m.type, m.data);
     else if (m.topic.startsWith('publicTrade')) { m.data.forEach(addTrade); FlowData.live(m.data.map(x => ({ t: +x.T, p: +x.p, v: +x.v, buy: x.S === 'Buy', block: x.BT === true }))); }
     else if (m.topic.startsWith('tickers')) Object.assign(ticker, m.data);

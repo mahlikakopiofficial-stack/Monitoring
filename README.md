@@ -79,3 +79,5 @@ Big-order bubbles, order flow inside candles, order book walls and liquidations 
 - **Large and block trades:** diamonds for orders above the size chosen under Indicators, and for trades Bybit flags as block trades. Bybit does not say who traded, so size cannot prove an institution.
 
 The volume profile is drawn on the left side of the chart and covers the candles on screen. The summary strip above the chart uses the same profile.
+
+The tag under the current price counts down to the candle close. The bar below the chart shows the date, your local time, and Bybit's 24 hour high, low and volume.

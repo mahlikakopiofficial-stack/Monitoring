@@ -26,6 +26,17 @@ const Calc = {
       return { v: w, sd: v ? Math.sqrt(Math.max(0, p2v / v - w * w)) : 0, partial };
     });
   },
+  // When the candle that opened at t closes.
+  candleEnd(t, tf) {
+    if (tf === 'M') { const d = new Date(t); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1); }
+    return t + (tf === 'D' ? 86400000 : tf === 'W' ? 604800000 : tf === '1s' ? 1000 : +tf * 60000);
+  },
+  countdown(ms) {
+    const s = Math.max(0, Math.ceil(ms / 1000)), two = n => String(n).padStart(2, '0');
+    const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+    if (d) return `${d}d ${two(h)}h`;
+    return h ? `${h}:${two(m)}:${two(s % 60)}` : `${two(m)}:${two(s % 60)}`;
+  },
   // Order blocks: the last opposite candle before a strong move that breaks the recent high or low.
   // Only closed candles count, and a block is dropped once a candle closes through it.
   orderBlocks(cs, keep = 3) {

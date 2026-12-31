@@ -64,3 +64,11 @@ test('order blocks: last down candle before a break upwards, dropped once closed
   assert.deepEqual([b.bull, b.lo, b.hi, b.tested], [true, 98, 100.5, false]);
   assert.equal(C.orderBlocks([...cs, k(24, 106, 106, 90, 92, 1), k(25, 92, 92, 92, 92, 1)]).filter(x => x.bull).length, 0);
 });
+test('candle close time and countdown', () => {
+  assert.equal(C.candleEnd(0, '5'), 300000);
+  assert.equal(C.candleEnd(Date.UTC(2026, 11, 1), 'M'), Date.UTC(2027, 0, 1));
+  assert.equal(C.countdown(65000), '01:05');
+  assert.equal(C.countdown(3 * 3600000 + 1000), '3:00:01');
+  assert.equal(C.countdown(2 * 86400000 + 5 * 3600000), '2d 05h');
+  assert.equal(C.countdown(-5), '00:00');
+});
