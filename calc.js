@@ -37,6 +37,26 @@ const Calc = {
     if (d) return `${d}d ${two(h)}h`;
     return h ? `${h}:${two(m)}:${two(s % 60)}` : `${two(m)}:${two(s % 60)}`;
   },
+  // Follows the biggest book levels so a lasting wall can be told from one that flickers or is pulled.
+  // state = {b: Map, a: Map, pulled}; each wall = {since, peak, usd, traded}
+  trackWalls(state, book, mid, now, top = 5) {
+    for (const side of ['b', 'a']) {
+      for (const [price, w] of state[side]) {
+        w.usd = price * (book[side].get(price) || 0);
+        if (w.usd >= w.peak * 0.5) continue;
+        state[side].delete(price);
+        // gone while price was near, without much trading into it
+        if (w.usd < w.peak * 0.2 && w.traded < w.peak * 0.2 && now - w.since >= 3000 && Math.abs(price / mid - 1) < 0.005)
+          state.pulled = { side, price, usd: w.peak, traded: w.traded, t: now };
+      }
+      for (const [price, usd] of [...book[side]].map(([p, q]) => [p, p * q]).sort((a, b) => b[1] - a[1]).slice(0, top)) {
+        const w = state[side].get(price);
+        if (w) { w.usd = usd; w.peak = Math.max(w.peak, usd); }
+        else state[side].set(price, { since: now, peak: usd, usd, traded: 0 });
+      }
+    }
+  },
+  age(ms) { const s = Math.floor(ms / 1000); return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}h`; },
   // Order blocks: the last opposite candle before a strong move that breaks the recent high or low.
   // Only closed candles count, and a block is dropped once a candle closes through it.
   orderBlocks(cs, keep = 3) {

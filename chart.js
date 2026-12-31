@@ -155,12 +155,20 @@ const MainChart = (() => {
     return out;
   }
 
+  // how long the wall has stood and how much has traded into it
+  const wallNote = w => w ? ` · ${Calc.age(Date.now() - w.since)}${w.traded >= 1000 ? ` · hit ${money(w.traded)}` : ''}` : ' · new';
+  function pulledText() {
+    const p = on.walls && walls.pulled;
+    if (!p || Date.now() - p.t > 60000) return '';
+    return `<br><b style="color:#f0b90b">⚠ ${p.side === 'b' ? 'Buy' : 'Sell'} wall ${money(p.usd)} at ${fp(p.price)} pulled</b> ${Calc.age(Date.now() - p.t)} ago, ${p.traded >= 1000 ? `only ${money(p.traded)} traded` : 'no trades into it'}`;
+  }
+
   function priceLines() {
     const want = [];
     const m = mid();
     if (on.walls && mode !== 'flow' && m != null) for (const [side, color, name] of [[book.b, '#089981', 'Buy wall'], [book.a, '#f23645', 'Sell wall']]) {
       [...side].map(([p, q]) => [p, p * q]).sort((a, b) => b[1] - a[1]).slice(0, 2)
-        .forEach(([p, usd]) => want.push({ price: p, color, title: `${name} ${money(usd)}`, lineStyle: 0, lineWidth: Math.min(4, 1 + Math.floor(usd / 1e6)) }));
+        .forEach(([p, usd]) => want.push({ price: p, color, title: `${name} ${money(usd)}${wallNote(side === book.b ? walls.b.get(p) : walls.a.get(p))}`, lineStyle: 0, lineWidth: Math.min(4, 1 + Math.floor(usd / 1e6)) }));
     }
     if (on.levels) for (const l of window.Pro?.levels() || []) want.push({ price: l.price, color: '#9598a1', title: l.short, lineStyle: 1, lineWidth: 1 });
     if (on.profile && candles.length) {
@@ -482,7 +490,7 @@ const MainChart = (() => {
       if (v != null) parts.push(`<span style="color:${color}">${name} ${k === 'rsi' ? v.toFixed(1) : fp(v)}</span>`);
     }
     el('legend').innerHTML = `<b>${symbol}</b> · ${TFS.find(t => t[0] === tf)[1]} · Bybit ${cat === 'spot' ? 'spot' : 'perpetual'}<br>
-      O <i style="color:${col}">${fp(c.o)}</i> H <i style="color:${col}">${fp(c.h)}</i> L <i style="color:${col}">${fp(c.l)}</i> C <i style="color:${col}">${fp(c.c)} (${ch >= 0 ? '+' : ''}${ch.toFixed(2)}%)</i><br>${parts.join(' ')}${profileText()}${flowText(i)}${screenText()}${largeText()}`;
+      O <i style="color:${col}">${fp(c.o)}</i> H <i style="color:${col}">${fp(c.h)}</i> L <i style="color:${col}">${fp(c.l)}</i> C <i style="color:${col}">${fp(c.c)} (${ch >= 0 ? '+' : ''}${ch.toFixed(2)}%)</i><br>${parts.join(' ')}${profileText()}${flowText(i)}${screenText()}${largeText()}${pulledText()}`;
     fitLegend();
   }
 

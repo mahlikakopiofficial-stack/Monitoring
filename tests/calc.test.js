@@ -72,3 +72,18 @@ test('candle close time and countdown', () => {
   assert.equal(C.countdown(2 * 86400000 + 5 * 3600000), '2d 05h');
   assert.equal(C.countdown(-5), '00:00');
 });
+test('walls: age and trading are kept, a wall removed untraded is reported', () => {
+  const state = { b: new Map(), a: new Map(), pulled: null };
+  const book = { b: new Map([[99, 100], [98, 1]]), a: new Map([[101, 80]]) };
+  C.trackWalls(state, book, 100, 0);
+  C.trackWalls(state, book, 100, 10000);
+  assert.equal(state.b.get(99).since, 0);
+  state.a.get(101).traded = 101 * 60;                 // eaten by real trades: not a trap
+  book.a.delete(101);
+  C.trackWalls(state, book, 100, 11000);
+  assert.equal(state.pulled, null);
+  book.b.delete(99);                                  // cancelled with nothing traded
+  C.trackWalls(state, book, 99.2, 12000);              // price is near the wall
+  assert.deepEqual([state.pulled.side, state.pulled.price], ['b', 99]);
+  assert.equal(C.age(200000), '3m');
+});

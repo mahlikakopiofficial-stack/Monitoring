@@ -81,3 +81,7 @@ Big-order bubbles, order flow inside candles, order book walls and liquidations 
 The volume profile is drawn on the left side of the chart and covers the candles on screen. The summary strip above the chart uses the same profile.
 
 The tag under the current price counts down to the candle close. The bar below the chart shows the date, your local time, and Bybit's 24 hour high, low and volume.
+
+## Checking a wall
+
+Turn on **Order book walls** under Indicators. Each wall shows its size, how long it has stood and how much has traded into it. A yellow notice appears when a nearby wall is removed without much trading. Bybit publishes only the total size at a price, not the number of orders, so this cannot prove a wall is genuine.

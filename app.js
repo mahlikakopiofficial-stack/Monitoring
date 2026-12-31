@@ -115,6 +115,8 @@ function setTf(next) {
 }
 const markTf = () => [...$('tfs').children].forEach(b => b.classList.toggle('on', b.dataset.tf === tf));
 
+let walls = { b: new Map(), a: new Map(), pulled: null };
+const newWalls = () => walls = { b: new Map(), a: new Map(), pulled: null };
 let openedAt = 0, clockSkew = 0;          // Bybit's clock minus this device's clock
 function connect(mine) {
   ws = new WebSocket('wss://stream.bybit.com/v5/public/' + cat);
@@ -157,6 +159,7 @@ function connect(mine) {
     if (mine === session && sock === ws) setTimeout(() => {
       if (mine !== session || sock !== ws) return;
       book = { b: new Map(), a: new Map() };
+      newWalls();                       // age cannot be checked across a disconnect
       connect(mine); loadCandles(mine);             // refill the gap
     }, 2000);
   };
@@ -168,6 +171,8 @@ function addTrade(x) {
   const b = seconds.get(s) || { buy: 0, sell: 0 };
   b[buy ? 'buy' : 'sell'] += usd; seconds.set(s, b);
   window.Pro?.trade(t, p, usd, buy);
+  const wall = walls[buy ? 'a' : 'b'].get(p);          // a market buy eats a sell wall
+  if (wall) wall.traded += usd;
   if (usd >= 1000) trades.push({ t, p, usd, buy });
 }
 
@@ -175,7 +180,7 @@ function start() {
   const mine = ++session;
   if (ws) ws.close();
   FlowData.save();
-  reset(); store('symbol', symbol); store('tf', tf);
+  reset(); newWalls(); store('symbol', symbol); store('tf', tf);
   FlowData.open(cat + '|' + symbol).then(() => { if (mine === session) drawChart(); });
   $('symbol').value = symbol;
   markTf(); showError('');
@@ -270,6 +275,7 @@ function mid() {
 function sampleHeat() {
   const m = mid();
   if (m == null) return;
+  Calc.trackWalls(walls, book, m, Date.now());
   for (const [name, side] of [['bid', book.b], ['ask', book.a]]) {       // biggest wall within 1%
     let price = 0, usd = 0;
     for (const [p, q] of side) if (p * q > usd && Math.abs(p / m - 1) <= 0.01) { price = p; usd = p * q; }
