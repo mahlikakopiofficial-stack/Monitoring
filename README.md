@@ -78,7 +78,7 @@ Big-order bubbles, order flow inside candles, order book walls and liquidations 
 - **Order blocks:** the last opposite candle before a strong move that breaks the recent high or low. A block disappears once a candle closes through it. This is a common chart rule, not data about anyone's orders.
 - **Large and block trades:** diamonds for orders above the size chosen under Indicators, and for trades Bybit flags as block trades. Bybit does not say who traded, so size cannot prove an institution.
 
-The volume profile is drawn on the left side of the chart and covers the candles on screen. The summary strip above the chart uses the same profile.
+The volume profile covers one day at a time, starting at the New York open (9:30 New York time) by default, and starts again each day. Choose another start, or the candles on screen, under Indicators. On 6h and longer it covers the candles on screen. The summary strip above the chart uses the same profile.
 
 The tag under the current price counts down to the candle close. The bar below the chart shows the date, your local time, and Bybit's 24 hour high, low and volume.
 

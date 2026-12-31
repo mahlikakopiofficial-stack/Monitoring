@@ -57,6 +57,30 @@ const Calc = {
     }
   },
   age(ms) { const s = Math.floor(ms / 1000); return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}h`; },
+  // Daily sessions in New York time, daylight saving included. start = minutes after New York midnight.
+  nyOffset(t) {
+    const hour = Math.floor(t / 3600000), cache = this.nyCache || (this.nyCache = new Map());
+    if (!cache.has(hour)) {
+      this.nyFormat ||= new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric' });
+      const p = Object.fromEntries(this.nyFormat.formatToParts(hour * 3600000).map(x => [x.type, +x.value]));
+      cache.set(hour, Date.UTC(p.year, p.month - 1, p.day, p.hour) - hour * 3600000);
+    }
+    return cache.get(hour);
+  },
+  sessionStart(t, start) {
+    const shift = start * 60000, local = t + this.nyOffset(t) - shift;
+    const open = Math.floor(local / 86400000) * 86400000 + shift;
+    return open - this.nyOffset(open - this.nyOffset(t));
+  },
+  sessions(cs, start) {
+    const out = [];
+    for (const c of cs) {
+      const t = this.sessionStart(c.t, start);
+      if (out.at(-1)?.start !== t) out.push({ start: t, candles: [] });
+      out.at(-1).candles.push(c);
+    }
+    return out;
+  },
   // Order blocks: the last opposite candle before a strong move that breaks the recent high or low.
   // Only closed candles count, and a block is dropped once a candle closes through it.
   orderBlocks(cs, keep = 3) {

@@ -87,3 +87,11 @@ test('walls: age and trading are kept, a wall removed untraded is reported', () 
   assert.deepEqual([state.pulled.side, state.pulled.price], ['b', 99]);
   assert.equal(C.age(200000), '3m');
 });
+test('New York sessions start at 9:30 local, winter and summer', () => {
+  assert.equal(C.sessionStart(Date.UTC(2026, 11, 31, 14, 30), 570), Date.UTC(2026, 11, 31, 14, 30));
+  assert.equal(C.sessionStart(Date.UTC(2026, 11, 31, 14, 29), 570), Date.UTC(2026, 11, 30, 14, 30));
+  assert.equal(C.sessionStart(Date.UTC(2026, 6, 1, 20), 570), Date.UTC(2026, 6, 1, 13, 30));
+  assert.equal(C.sessionStart(Date.UTC(2026, 2, 8, 20), 0), Date.UTC(2026, 2, 8, 5));   // clocks change that day
+  const cs = [k(Date.UTC(2026, 11, 30, 14), 1, 1, 1, 1, 1), k(Date.UTC(2026, 11, 30, 15), 1, 1, 1, 1, 1)];
+  assert.equal(C.sessions(cs, 570).length, 2);
+});

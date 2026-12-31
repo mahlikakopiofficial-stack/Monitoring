@@ -66,6 +66,7 @@ const MainChart = (() => {
     el('zoomIn').onclick = () => zoom(1.4);
     el('zoomOut').onclick = () => zoom(1 / 1.4);
     const menu = () => el('menu').innerHTML = OPTIONS.map(([k, n]) => `<label><input type="checkbox" data-k="${k}" ${on[k] ? 'checked' : ''}> ${n}</label>`).join('')
+      + `<label>Volume profile day <select id="profileStart">${[[570, 'NY open 9:30'], [480, 'NY 8:00'], [0, 'NY midnight'], [-1, 'Screen only']].map(([v, n]) => `<option value="${v}" ${v === profileStart() ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`
       + `<label>Large trade from <select id="largeFrom">${[1e5, 25e4, 5e5, 1e6, 2e6, 5e6].map(v => `<option value="${v}" ${v === largeFrom() ? 'selected' : ''}>${money(v)}</option>`).join('')}</select></label>`;
     const setMode = next => {
       mode = next; store('view', mode); loadOn(); menu(); builtKey = ''; dataKey = '';
@@ -80,7 +81,7 @@ const MainChart = (() => {
     el('bubbleSize').innerHTML = el('minTrade').innerHTML;
     el('minTrade').value = el('bubbleSize').value = store('bubble') || '50000';
     el('bubbleSize').onchange = el('minTrade').onchange = e => { el('minTrade').value = el('bubbleSize').value = e.target.value; store('bubble', e.target.value); overlay(); };
-    el('menu').onchange = e => { if (e.target.id === 'largeFrom') { store('large', e.target.value); legend(); return overlay(); } on[e.target.dataset.k] = e.target.checked; store('layers-' + mode, JSON.stringify(on)); builtKey = ''; dataKey = ''; drawChart(); };
+    el('menu').onchange = e => { if (e.target.id === 'profileStart') { store('profileStart', e.target.value); priceLines(); legend(); return overlay(); } if (e.target.id === 'largeFrom') { store('large', e.target.value); legend(); return overlay(); } on[e.target.dataset.k] = e.target.checked; store('layers-' + mode, JSON.stringify(on)); builtKey = ''; dataKey = ''; drawChart(); };
     el('fit').onclick = () => { chart.timeScale().resetTimeScale(); chart.priceScale('right').applyOptions({ autoScale: true }); };
     // iPhone Safari has no element full screen, so fill the page with CSS instead
     el('full').onclick = () => el('full').textContent = el('chartbox').classList.toggle('max') ? 'Exit full screen' : 'Full screen';
@@ -183,7 +184,68 @@ const MainChart = (() => {
     lines = want.map(w => candle.createPriceLine({ axisLabelVisible: true, ...w }));
   }
 
+  // Volume profile per day. Minutes after New York midnight, or -1 for the candles on screen.
+  const profileStart = () => +(store('profileStart') ?? 570);
+  let detail = { key: '', at: 0, cs: [] };
+  // smaller candles for timeframes that cannot be split exactly at the session start
+  function sessionData() {
+    if (profileStart() < 0 || ['360', '720', 'D', 'W', 'M'].includes(tf)) return null;
+    if (!['1s', '60', '120', '240'].includes(tf)) return candles;
+    const step = tf === '1s' ? '1' : '30', key = `${cat}|${symbol}|${step}`;
+    if (detail.key !== key) detail = { key, at: 0, cs: [] };
+    if (Date.now() - detail.at > 30000) {
+      detail.at = Date.now();
+      klines(symbol, step).then(cs => { if (detail.key === key) detail.cs = cs; overlay(); }).catch(() => {});
+    }
+    return detail.cs.length ? detail.cs : null;
+  }
+  let sessionCache = { key: '', list: [] };
+  function sessionList() {
+    const src = sessionData();
+    if (!src?.length) return null;
+    const last = src.at(-1), key = [cat, symbol, tf, profileStart(), src.length, src[0].t, last.t, last.v].join('|');
+    if (key !== sessionCache.key) sessionCache = { key, list: Calc.sessions(src, profileStart()).slice(-12).map((s, i, all) => ({
+      start: s.start, profile: Calc.profile(s.candles, 70),
+      partial: s.candles[0].t > s.start + 30 * 60000 })) };
+    return sessionCache.list;
+  }
+  const sessionName = s => `${dayText(new Date(local(s.start) * 1000))} ${timeText(new Date(local(s.start) * 1000)).slice(0, 5)}`;
+
+  function drawProfile(g, plotW, plotH, p, x, width, y) {
+    const max = Math.max(...p.bins);
+    if (max) p.bins.forEach((v, i) => {
+      const lo = p.lo + i * p.step, a = y(lo + p.step), b = y(lo);
+      if (a == null || b == null) return;
+      g.fillStyle = lo >= p.val && lo < p.vah ? 'rgba(41,98,255,.30)' : 'rgba(120,123,134,.22)';
+      g.fillRect(x, a, v / max * width, Math.max(1, b - a - 1));
+    });
+  }
+  // each day's profile starts where that day starts; the one running off the left edge sits at the edge
+  function sessionProfiles(g, plotW, plotH, list, y) {
+    const range = chart.timeScale().getVisibleLogicalRange();
+    if (!range) return;
+    const xAt = t => {
+      if (t > candles.at(-1).t) return null;
+      return chart.timeScale().timeToCoordinate(local(candles[t <= candles[0].t ? 0 : candleIndex(t - 1) + 1].t));
+    };
+    list.forEach((s, n) => {
+      const next = list[n + 1], from = xAt(s.start), to = next ? xAt(next.start) : null;
+      if ((to != null && to <= 0) || (from != null && from >= plotW)) return;
+      // a session newer than the newest candle shown has nowhere to start yet
+      const x = from == null ? (tf === '1s' && !next ? 0 : null) : Math.max(0, from);
+      if (x == null) return;
+      const room = (to ?? plotW) - x, width = Math.max(plotW * 0.12, Math.min(plotW * 0.2, room * 0.45));
+      drawProfile(g, plotW, plotH, s.profile, x, next ? Math.min(width, Math.max(2, room)) : width, y);
+      if (from != null && from > 0) {
+        g.strokeStyle = 'rgba(178,181,190,.5)'; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(from, 0); g.lineTo(from, plotH); g.stroke(); g.setLineDash([]);
+        label(g, `NY day ${sessionName(s)}${s.partial ? ' (part)' : ''}`, from + 4, plotH - (mode === 'flow' ? 62 : 6), '#b2b5be', 'left', true);
+      }
+    });
+  }
+
   function visibleProfile() {
+    const list = sessionList();
+    if (list) return list.at(-1).profile;          // today's session
     const r = chart.timeScale().getVisibleLogicalRange();
     const cs = r ? candles.slice(Math.max(0, Math.floor(r.from)), Math.max(1, Math.ceil(r.to) + 1)) : candles.slice(-120);
     return cs.length ? Calc.profile(cs, 70) : null;
@@ -209,11 +271,9 @@ const MainChart = (() => {
       for (const [k, v] of bins) bar(k * step, (k + 1) * step, 0, plotW, `rgba(240,185,11,${0.45 * (v / max) ** 1.5})`);
     }
     if (on.profile) {
-      const p = visibleProfile(), max = p && Math.max(...p.bins);
-      if (max) p.bins.forEach((v, i) => {
-        const lo = p.lo + i * p.step, len = v / max * plotW * (mode === 'flow' ? 0.16 : 0.2);
-        bar(lo, lo + p.step, 0, len, lo >= p.val && lo < p.vah ? 'rgba(41,98,255,.30)' : 'rgba(120,123,134,.22)');
-      });
+      const list = sessionList();
+      if (list) sessionProfiles(g, plotW, plotH, list, y);
+      else { const p = visibleProfile(); if (p) drawProfile(g, plotW, plotH, p, 0, plotW * (mode === 'flow' ? 0.16 : 0.2), y); }
     }
     if (on.zones && cat === 'linear' && tf !== '1s') {
       const z = Calc.liqZones(candles.slice(-500)), max = Math.max(1, ...z.map(x => x.w)), half = candles.at(-1).c * 0.0015;
@@ -495,8 +555,8 @@ const MainChart = (() => {
   }
 
   function profileText() {
-    const p = on.profile && visibleProfile();
-    return p ? ` <span style="color:#ff7b72">POC ${fp(p.poc)}</span> <span style="color:#6f9bff">VAH ${fp(p.vah)} VAL ${fp(p.val)}</span>` : '';
+    const p = on.profile && visibleProfile(), list = p && sessionList();
+    return p ? `${list ? `<br>Profile of the day from ${sessionName(list.at(-1))}${list.at(-1).partial ? ' (part)' : ''}:` : ''} <span style="color:#ff7b72">POC ${fp(p.poc)}</span> <span style="color:#6f9bff">VAH ${fp(p.vah)} VAL ${fp(p.val)}</span>` : '';
   }
 
   // shows at a glance which live feeds are actually arriving
