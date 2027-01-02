@@ -714,7 +714,7 @@ const MainChart = (() => {
     if (mode === 'flow') loadSmall();
     priceLines(); markLiquidations(); legend(); overlay();
   }
-  return { draw, beep, profile: () => chart && candles.length ? visibleProfile() : null };
+  return { draw, beep, levels: () => candles.length ? alertLevels() : [], profile: () => chart && candles.length ? visibleProfile() : null };
 })();
 function drawChart() { MainChart.draw(); }
 

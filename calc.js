@@ -102,6 +102,77 @@ const Calc = {
     }
     return hits;
   },
+  // Warning signs. mins = finished 1m candles, oldest first, each {h, l, o, c, buy, sell} (buy and sell
+  // are null where trades were not recorded). up says which way the sign points.
+  warnings({ mins = [], liqs = [], now = 0, btc = null }) {
+    const out = [], known = m => m.buy != null;
+    const last = mins.slice(-5);
+    if (last.length === 5 && last.every(known)) {
+      const buy = last.reduce((s, m) => s + m.buy, 0), sell = last.reduce((s, m) => s + m.sell, 0), share = buy / (buy + sell || 1);
+      const range = mins.slice(-60).reduce((s, m) => s + m.h - m.l, 0) / Math.min(60, mins.length);
+      const move = last[4].c - last[0].o;
+      if (share >= 0.6 && move <= range * 0.3) out.push({ up: false, short: 'Buying absorbed', text: `Absorption: ${Math.round(share * 100)}% of the last 5 minutes was buying, but price did not rise.` });
+      if (share <= 0.4 && move >= -range * 0.3) out.push({ up: true, short: 'Selling absorbed', text: `Absorption: ${Math.round((1 - share) * 100)}% of the last 5 minutes was selling, but price did not fall.` });
+    }
+    // divergence: a new price extreme in the last 10 minutes that cumulative delta does not confirm
+    let from = mins.length;
+    while (from > 0 && known(mins[from - 1])) from--;
+    const run = mins.slice(Math.max(from, mins.length - 40));
+    if (run.length >= 20) {
+      let sum = 0;
+      const pts = run.map(m => ({ h: m.h, l: m.l, cvd: sum += m.buy - m.sell }));
+      const older = pts.slice(0, -10), recent = pts.slice(-10);
+      const best = (list, f) => list.reduce((a, b) => f(b, a) ? b : a);
+      const high = (a, b) => a.h > b.h, low = (a, b) => a.l < b.l;
+      const h0 = best(older, high), h1 = best(recent, high), l0 = best(older, low), l1 = best(recent, low);
+      if (h1.h > h0.h && h1.cvd < h0.cvd) out.push({ up: false, short: 'Bearish divergence', text: 'Divergence: price made a higher high, but CVD (buying minus selling) did not.' });
+      if (l1.l < l0.l && l1.cvd > l0.cvd) out.push({ up: true, short: 'Bullish divergence', text: 'Divergence: price made a lower low, but CVD did not.' });
+    }
+    // liquidation spike: the last 5 minutes are far above the hour before
+    for (const [long, who] of [[true, 'Longs'], [false, 'Shorts']]) {
+      const sum = (a, b) => liqs.reduce((s, x) => x.long === long && x.t > now - a && x.t <= now - b ? s + x.usd : s, 0);
+      const fresh = sum(300000, 0), usual = sum(3900000, 300000) / 12;
+      if (fresh >= 100000 && fresh >= usual * 3) out.push({ up: !long, short: `${who} liquidated`, text: `Liquidation spike: ${who.toLowerCase()} worth $${Math.round(fresh / 1000)}k were force-closed in the last 5 minutes. Price can move fast both ways.` });
+    }
+    if (btc != null && Math.abs(btc) >= 0.002)
+      out.push({ up: btc > 0, short: `BTC ${btc > 0 ? 'up' : 'down'} ${(Math.abs(btc) * 100).toFixed(2)}%`, text: `BTC moved ${btc > 0 ? 'up' : 'down'} ${(Math.abs(btc) * 100).toFixed(2)}% in the last 15 minutes. Other coins often follow it.` });
+    return out;
+  },
+  // Each question about a planned trade gets 'yes' (agrees), 'no' (against) or 'mid' (neutral or unknown).
+  tradeCheck({ side, entry, stop, target, feePct = 0, trend = [], vwap, near = 0, levels = [], share, cvd, priceMove, oiMove, funding, longPct, perp = true }) {
+    const long = side === 'Long', d = long ? 1 : -1, items = [];
+    const add = (label, state, value) => items.push({ label, state, value });
+    const pick = (good, bad) => good ? 'yes' : bad ? 'no' : 'mid';
+    const pct = x => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(2)}%`;
+
+    const seen = trend.filter(t => t.up != null), withMe = seen.filter(t => t.up === long).length;
+    add('Bigger trend', pick(withMe >= 2, seen.length - withMe >= 2), seen.length ? seen.map(t => `${t.tf} ${t.up ? 'up' : 'down'}`).join(' · ') : 'Not loaded yet');
+    add('Side of VWAP', vwap == null ? 'mid' : pick((entry - vwap) * d >= 0, true), vwap == null ? 'Not enough history' : `Entry is ${entry >= vwap ? 'above' : 'below'} VWAP`);
+    // buy walls and bull order blocks can only support, sell walls and bear order blocks can only resist
+    const support = /buy wall|Bull order/, resist = /sell wall|Bear order/;
+    const behind = levels.filter(l => !(long ? resist : support).test(l.name) && (entry - l.price) * d >= 0 && Math.abs(entry - l.price) <= near);
+    add('Level behind you', behind.length ? 'yes' : 'mid', behind.length ? behind.slice(0, 3).map(l => l.name).join(', ') : `No ${long ? 'support' : 'resistance'} close to entry`);
+    add('Pressure, last 5m', share == null ? 'mid' : pick((share - 0.5) * d >= 0.05, (share - 0.5) * d <= -0.05),
+      share == null ? 'Waiting for trades' : `${Math.round(share * 100)}% buying · delta ${cvd >= 0 ? '+' : '-'}$${Math.round(Math.abs(cvd) / 1000)}k`);
+    if (perp) {
+      const ready = priceMove != null && oiMove != null;
+      const joining = ready && oiMove > 0.001 && Math.abs(priceMove) > 0.001;
+      add('New money, last 1h', joining ? pick(priceMove * d > 0, true) : 'mid', ready ? `Price ${pct(priceMove)} · open interest ${pct(oiMove)}` : 'Not loaded yet');
+      const crowded = funding * d >= 0.0003 || (longPct != null && (long ? longPct >= 65 : longPct <= 35));
+      add('Crowding', funding == null ? 'mid' : pick(!crowded, true), funding == null ? 'Not loaded yet'
+        : `Funding ${(funding * 100).toFixed(4)}%${longPct == null ? '' : ` · ${Math.round(longPct)}% of accounts long`}`);
+    }
+    const planned = stop > 0 && target > 0 && (entry - stop) * d > 0 && (target - entry) * d > 0;
+    if (!planned) return { planned, items, rr: null };
+    const blocking = levels.filter(l => !(long ? support : resist).test(l.name) && (l.price - entry) * d > near * 0.1 && (target - l.price) * d > 0).sort((a, b) => (a.price - b.price) * d);
+    const oneR = Math.abs(entry - stop);
+    add('Path to target', !blocking.length ? 'yes' : Math.abs(blocking[0].price - entry) < oneR ? 'no' : 'mid',
+      blocking.length ? `In the way: ${blocking.slice(0, 3).map(l => l.name).join(', ')}${blocking.length > 3 ? ` +${blocking.length - 3}` : ''}` : 'No level before the target');
+    const fee = feePct / 100;
+    const rr = (Math.abs(target - entry) - (target + entry) * fee) / (oneR + (entry + stop) * fee);
+    add('Reward vs risk', pick(rr >= 2, rr < 1), `${rr.toFixed(2)} to 1 after fees`);
+    return { planned, items, rr };
+  },
   // Order blocks: the last opposite candle before a strong move that breaks the recent high or low.
   // Only closed candles count, and a block is dropped once a candle closes through it.
   orderBlocks(cs, keep = 3) {

@@ -115,3 +115,31 @@ test('level alerts ring when price reaches a level, then stay quiet for a while'
   assert.deepEqual(at(101, 2000), []);               // still quiet
   assert.deepEqual(at(99, 400000), ['above']);
 });
+test('warning signs: absorption, divergence, liquidation spike and BTC', () => {
+  const flat = Array.from({ length: 30 }, () => ({ o: 100, c: 100, h: 101, l: 99, buy: 50, sell: 50 }));
+  assert.deepEqual(C.warnings({ mins: flat }), []);
+  const heavy = flat.map((m, i) => i >= 25 ? { ...m, buy: 90, sell: 10 } : m);
+  assert.deepEqual(C.warnings({ mins: heavy }).map(w => w.short), ['Buying absorbed']);
+  const high = flat.map((m, i) => i === 25 ? { ...m, h: 105, buy: 10, sell: 90 } : m);
+  assert.ok(C.warnings({ mins: high }).some(w => w.short === 'Bearish divergence'));
+  assert.deepEqual(C.warnings({ mins: heavy.map(m => ({ ...m, buy: null })) }), []);   // nothing without recorded trades
+  assert.deepEqual(C.warnings({ liqs: [{ t: 990000, long: true, usd: 2e5 }], now: 1e6 }).map(w => w.short), ['Longs liquidated']);
+  assert.equal(C.warnings({ btc: -0.004 })[0].up, false);
+});
+
+test('trade check compares a planned trade with the readings', () => {
+  const base = { side: 'Long', entry: 100, stop: 98, target: 106, feePct: 0.055, trend: [{ tf: '15m', up: true }, { tf: '1h', up: true }, { tf: '4h', up: false }],
+    vwap: 99, near: 1, levels: [{ name: 'VAL', price: 99.5 }, { name: 'sell wall', price: 101 }], share: 0.7, cvd: 5000, priceMove: 0.01, oiMove: 0.02, funding: 0.0001, longPct: 55 };
+  const state = (r, label) => r.items.find(i => i.label === label).state;
+  const r = C.tradeCheck(base);
+  for (const label of ['Bigger trend', 'Side of VWAP', 'Level behind you', 'Pressure, last 5m', 'New money, last 1h', 'Crowding', 'Reward vs risk']) assert.equal(state(r, label), 'yes', label);
+  assert.equal(state(r, 'Path to target'), 'no');           // a wall closer than the stop distance
+  const short = C.tradeCheck({ ...base, side: 'Short', stop: 102, target: 94 });
+  assert.equal(state(short, 'Bigger trend'), 'no');
+  assert.equal(state(short, 'Pressure, last 5m'), 'no');
+  const wrong = C.tradeCheck({ ...base, levels: [{ name: 'Bear order block', price: 99.5 }, { name: 'Bull order block', price: 101 }] });
+  assert.equal(state(wrong, 'Level behind you'), 'mid');    // resistance is not support
+  assert.equal(state(wrong, 'Path to target'), 'yes');
+  assert.equal(C.tradeCheck({ ...base, stop: 103 }).planned, false);   // stop on the wrong side
+  assert.ok(!C.tradeCheck({ ...base, perp: false }).items.some(i => i.label === 'Crowding'));
+});

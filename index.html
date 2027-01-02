@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Monitor">
 <title>Bybit Monitor</title>
-<link rel="stylesheet" href="style.css?v=16">
+<link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
 <header>
@@ -54,6 +54,22 @@
       </div>
       <aside><table><tbody id="watch"></tbody></table></aside>
     </div>
+  </div>
+  <div data-tab="trade" class="card full" id="p-check">
+    <h2>Trade check <small>before you enter · no orders are sent</small></h2>
+    <div class="tools">
+      <div id="tcSide"><button data-side="Long" class="on">Long</button><button data-side="Short">Short</button></div>
+      <label>Entry <input id="tcEntry" type="number" step="any" min="0" placeholder="Live price"></label><button id="tcNow">Use current</button>
+      <label>Stop <input id="tcStop" type="number" step="any" min="0"></label>
+      <label>Target <input id="tcTarget" type="number" step="any" min="0"></label>
+    </div>
+    <p id="tcSum">Waiting for live data…</p>
+    <table><tbody id="tcRows"></tbody></table>
+    <p><small id="tcSize"></small></p>
+    <h3>Warning signs</h3>
+    <ul id="tcWarn"></ul>
+    <div class="tools"><input id="tcNote" placeholder="Why this trade?" aria-label="Why this trade"><button id="tcSave">Save to journal</button><span id="tcMsg"></span></div>
+    <p><small>These readings share the same price and volume data, so they are not separate proofs and cannot tell you where price will go.</small></p>
   </div>
   <div data-tab="trade" class="card full">
     <h2>All timeframes <small>click a row to open it</small></h2>
@@ -149,7 +165,8 @@
     <h2>Trade journal <small>saved in this browser only · export to keep a copy</small></h2>
     <div class="tools"><select id="jSide" aria-label="Side"><option>Long</option><option>Short</option></select><input id="jEntry" type="number" step="any" placeholder="Entry" aria-label="Entry"><input id="jExit" type="number" step="any" placeholder="Exit" aria-label="Exit"><input id="jQty" type="number" step="any" placeholder="Size (coins)" aria-label="Size"><input id="jNote" placeholder="Why did you take it?" aria-label="Note"><button id="jAdd">Record for this asset</button><button id="jExport">Export CSV</button></div>
     <p id="jStats"></p>
-    <div class="scroll"><table><thead><tr><th>Date</th><th>Asset</th><th>Side</th><th>Entry</th><th>Exit</th><th>Size</th><th>Result</th><th>Note</th><th></th></tr></thead><tbody id="jRows"></tbody></table></div>
+    <div class="scroll"><table><thead><tr><th>Date</th><th>Asset</th><th>Side</th><th>Entry</th><th>Exit</th><th>Size</th><th>Result</th><th>Check</th><th>Note</th><th></th></tr></thead><tbody id="jRows"></tbody></table></div>
+    <div id="jStudy" class="scroll"></div>
   </div>
 
   <div data-tab="scan" class="card full" id="p-assets">
@@ -159,12 +176,13 @@
   </div>
 </main>
 <footer>Monitoring only. No API key, no orders. Not financial advice.</footer>
-<script src="calc.js?v=16"></script>
-<script src="vendor/lightweight-charts.standalone.production.js?v=16"></script>
-<script src="flow.js?v=16"></script>
-<script src="chart.js?v=16"></script>
-<script src="app.js?v=16"></script>
-<script src="pro.js?v=16"></script>
-<script src="terminal.js?v=16"></script>
+<script src="calc.js?v=17"></script>
+<script src="vendor/lightweight-charts.standalone.production.js?v=17"></script>
+<script src="flow.js?v=17"></script>
+<script src="chart.js?v=17"></script>
+<script src="app.js?v=17"></script>
+<script src="pro.js?v=17"></script>
+<script src="terminal.js?v=17"></script>
+<script src="check.js?v=17"></script>
 </body>
 </html>

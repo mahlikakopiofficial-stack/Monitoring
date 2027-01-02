@@ -421,6 +421,7 @@ function drawChecks() {
     const b = near(book.b), a = near(book.a), share = b / (a + b || 1);
     add('Book within ±0.1%', share > 0.6 ? true : share < 0.4 ? false : null, `${(share * 100).toFixed(0)}% bids`);
   }
+  for (const w of window.Check?.warnings() || []) add('Warning', w.up, w.short);
   $('checks').innerHTML = cards.join('');
 }
 

@@ -67,11 +67,40 @@ window.Terminal = (() => {
 
   /* ----- journal ----- */
   const pnl = t => (t.exit - t.entry) * t.qty * (t.side === 'Long' ? 1 : -1) - (t.entry + t.exit) * t.qty * t.fee / 100;
+  const MARK = { yes: '✓', no: '✗', mid: '–' };
+  const tally = t => t.checks ? `${t.checks.filter(c => c[1] === 'yes').length}✓ ${t.checks.filter(c => c[1] === 'no').length}✗` : '';
+  const detail = t => [...t.checks.map(c => `${MARK[c[1]]} ${c[0]}: ${c[2]}`), ...(t.warnings || []).map(w => `⚠ ${w}`), `Stop ${t.stop} · target ${t.target}`].map(esc).join('<br>');
+  let shown = null;
+  // win rate when each question agreed, and when it was against
+  function drawStudy(closed) {
+    const rows = new Map();
+    for (const t of closed) for (const [label, state] of t.checks || []) {
+      if (state === 'mid') continue;
+      const r = rows.get(label) || { yes: [0, 0], no: [0, 0] };
+      r[state][0] += pnl(t) > 0; r[state][1]++; rows.set(label, r);
+    }
+    const rate = ([w, n]) => n ? `${Math.round(w / n * 100)}% of ${n}` : '–';
+    $('jStudy').innerHTML = rows.size ? `<h3>Wins by confirmation (needs many trades before it means much)</h3><table><thead><tr><th>Question</th><th>Won when it agreed</th><th>Won when against</th></tr></thead><tbody>${
+      [...rows].map(([k, r]) => `<tr><td>${esc(k)}</td><td>${rate(r.yes)}</td><td>${rate(r.no)}</td></tr>`).join('')}</tbody></table>` : '';
+  }
   function drawJournal() {
-    const results = journal.map(pnl), wins = results.filter(x => x > 0), loss = -results.filter(x => x < 0).reduce((a, b) => a + b, 0);
+    const closed = journal.filter(t => t.exit != null), open = journal.length - closed.length;
+    const results = closed.map(pnl), wins = results.filter(x => x > 0), loss = -results.filter(x => x < 0).reduce((a, b) => a + b, 0);
     const gain = wins.reduce((a, b) => a + b, 0);
-    $('jStats').textContent = journal.length ? `${journal.length} trades · win rate ${(wins.length / journal.length * 100).toFixed(0)}% · net ${(gain - loss).toFixed(2)} · profit factor ${loss ? (gain / loss).toFixed(2) : '–'} (funding not included)` : 'No trades recorded yet';
-    $('jRows').innerHTML = journal.map((t, i) => `<tr><td>${new Date(t.at).toLocaleDateString()}</td><td>${esc(t.symbol)}</td><td>${t.side}</td><td>${t.entry}</td><td>${t.exit}</td><td>${t.qty}</td><td class="${results[i] >= 0 ? 'up-t' : 'down-t'}">${results[i].toFixed(2)}</td><td>${esc(t.note)}</td><td><button data-i="${i}">Delete</button></td></tr>`).reverse().join('');
+    $('jStats').textContent = closed.length ? `${open ? `${open} open · ` : ''}${closed.length} trades · win rate ${(wins.length / closed.length * 100).toFixed(0)}% · net ${(gain - loss).toFixed(2)} · profit factor ${loss ? (gain / loss).toFixed(2) : '–'} (funding not included)` : open ? `${open} open · no closed trades yet` : 'No trades recorded yet';
+    $('jRows').innerHTML = journal.map((t, i) => {
+      const done = t.exit != null, r = done ? pnl(t) : 0;
+      return `<tr><td>${new Date(t.at).toLocaleDateString()}</td><td>${esc(t.symbol)}</td><td>${t.side}</td><td>${t.entry}</td><td>${done ? t.exit : `<button data-close="${i}">Close</button>`}</td><td>${t.qty}</td><td class="${!done ? '' : r >= 0 ? 'up-t' : 'down-t'}">${done ? r.toFixed(2) : 'Open'}</td><td>${t.checks ? `<button data-show="${i}">${tally(t)}</button>` : ''}</td><td>${esc(t.note)}</td><td><button data-i="${i}">Delete</button></td></tr>`
+        + (shown === t.at && t.checks ? `<tr><td colspan="10">${detail(t)}</td></tr>` : '');
+    }).reverse().join('');
+    drawStudy(closed);
+  }
+  function record(t) { journal.push(t); save(); }
+  function closeTrade(i) {
+    const exit = +$('jExit').value;
+    if (!(exit > 0)) return $('jStats').textContent = 'Type the exit price in the Exit box, then tap Close.';
+    if (!confirm(`Close ${journal[i].symbol} ${journal[i].side} at ${exit}?`)) return;
+    journal[i].exit = exit; $('jExit').value = ''; save();
   }
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const save = () => { store('journal', JSON.stringify(journal)); drawJournal(); };
@@ -84,7 +113,8 @@ window.Terminal = (() => {
   }
   function exportCsv() {
     const cell = v => `"${String(v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
-    const rows = [['date', 'symbol', 'side', 'entry', 'exit', 'size', 'result', 'note'], ...journal.map(t => [new Date(t.at).toISOString(), t.symbol, t.side, t.entry, t.exit, t.qty, pnl(t).toFixed(2), t.note])];
+    const rows = [['date', 'symbol', 'side', 'entry', 'stop', 'target', 'exit', 'size', 'result', 'note', 'checks', 'warnings'], ...journal.map(t => [new Date(t.at).toISOString(), t.symbol, t.side, t.entry, t.stop ?? '', t.target ?? '', t.exit ?? '', t.qty, t.exit == null ? '' : pnl(t).toFixed(2), t.note,
+      (t.checks || []).map(c => `${c[0]}=${c[1]}`).join('; '), (t.warnings || []).join('; ')])];
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([rows.map(r => r.map(cell).join(',')).join('\n')], { type: 'text/csv' }));
     a.download = 'trade-journal.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -108,11 +138,16 @@ window.Terminal = (() => {
   });
   $('jAdd').onclick = addTrade;
   $('jExport').onclick = exportCsv;
-  $('jRows').onclick = e => { if (e.target.dataset.i != null && confirm('Delete this trade?')) { journal.splice(+e.target.dataset.i, 1); save(); } };
+  $('jRows').onclick = e => {
+    const d = e.target.dataset;
+    if (d.close != null) closeTrade(+d.close);
+    else if (d.show != null) { shown = shown === journal[d.show].at ? null : journal[d.show].at; drawJournal(); }
+    else if (d.i != null && confirm('Delete this trade?')) { journal.splice(+d.i, 1); save(); }
+  };
   $('tfs').addEventListener('click', loadMulti);
   drawJournal(); show(tab);
   setInterval(() => run(drawScanner), 10000);
   setInterval(loadMulti, 10000);
   setTimeout(() => run(drawScanner), 3000);
-  return { show };
+  return { show, record };
 })();
