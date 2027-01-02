@@ -93,7 +93,7 @@ const MainChart = (() => {
     el('menu').onchange = e => { if (e.target.id === 'profileStart') { store('profileStart', e.target.value); setDayStart(); dayVwap.clear(); dayLast = null; if (tf === '1s') loadDayVwap(session).catch(() => {}); window.Pro?.reload(); draw(); priceLines(); return legend(); } if (e.target.id === 'largeFrom') { store('large', e.target.value); legend(); return overlay(); } on[e.target.dataset.k] = e.target.checked; store('layers-' + mode, JSON.stringify(on)); builtKey = ''; dataKey = ''; drawChart(); };
     el('fit').onclick = () => { chart.timeScale().resetTimeScale(); chart.priceScale('right').applyOptions({ autoScale: true }); };
     // iPhone Safari has no element full screen, so fill the page with CSS instead
-    el('full').onclick = () => el('full').textContent = el('chartbox').classList.toggle('max') ? 'Exit full screen' : 'Full screen';
+    el('full').onclick = () => el('full').textContent = el('chartbox').classList.toggle('max') ? 'Exit full screen' : 'Full';
   }
 
   // (re)create indicator series when the menu changes
@@ -204,11 +204,11 @@ const MainChart = (() => {
   }
   function alertLevels() {
     const out = [], add = (name, price, id = name) => price > 0 && out.push({ id: `${cat}|${symbol}|${id}`, name, price });
-    const v = vwapNow().at(-1), p = visibleProfile(), y = priorProfile();
+    const v = vwapNow().at(-1), p = todayLevels(), y = priorProfile();
     if (v && !v.partial) add('VWAP', v.v);
     if (p) { add('POC', p.poc); add('VAH', p.vah); add('VAL', p.val); }
     if (y) { add('yesterday POC', y.poc); add('yesterday VAH', y.vah); add('yesterday VAL', y.val); }
-    for (const b of Calc.orderBlocks(candles.slice(-500))) {
+    for (const b of Calc.orderBlocks(candles.slice(-500), 1)) {
       const edge = b.bull ? b.hi : b.lo;
       add(`${b.bull ? 'Bull' : 'Bear'} order block`, edge, `ob|${tf}|${b.t}`);
     }
@@ -248,13 +248,12 @@ const MainChart = (() => {
     }
     if (on.levels) for (const l of window.Pro?.levels() || []) want.push({ price: l.price, color: '#9598a1', title: l.short, lineStyle: 1, lineWidth: 1 });
     if (on.profile && candles.length) {
-      const p = visibleProfile();
-      if (p) want.push({ price: p.poc, color: '#ff7b72', title: 'POC', lineStyle: 2, lineWidth: 1 },
-        { price: p.vah, color: '#2962ff', title: 'VAH', lineStyle: 2, lineWidth: 1 }, { price: p.val, color: '#2962ff', title: 'VAL', lineStyle: 2, lineWidth: 1 });
+      const p = todayLevels();
+      if (p) want.push({ price: p.vah, color: '#3d7bff', title: 'VAH top', lineStyle: 0, lineWidth: 2 },
+        { price: p.poc, color: '#ff8c42', title: 'POC', lineStyle: 0, lineWidth: 2 }, { price: p.val, color: '#3d7bff', title: 'VAL low', lineStyle: 0, lineWidth: 2 });
     }
     const y = on.prior && priorProfile();
-    if (y) want.push({ price: y.poc, color: '#e0a3ff', title: 'Yday POC', lineStyle: 3, lineWidth: 1 },
-      { price: y.vah, color: '#b06cff', title: 'Yday VAH', lineStyle: 3, lineWidth: 1 }, { price: y.val, color: '#b06cff', title: 'Yday VAL', lineStyle: 3, lineWidth: 1 });
+    if (y) for (const [price, title] of [[y.vah, 'Y-VAH'], [y.poc, 'Y-POC'], [y.val, 'Y-VAL']]) want.push({ price, color: '#8f95a3', title, lineStyle: 2, lineWidth: 1 });
     const key = JSON.stringify(want);
     if (key === lineKey) return;
     lineKey = key;
@@ -289,12 +288,12 @@ const MainChart = (() => {
   }
   const sessionName = s => `${dayText(new Date(local(s.start) * 1000))} ${timeText(new Date(local(s.start) * 1000)).slice(0, 5)}`;
 
-  function drawProfile(g, plotW, plotH, p, x, width, y) {
+  function drawProfile(g, plotW, plotH, p, x, width, y, old = false) {
     const max = Math.max(...p.bins);
     if (max) p.bins.forEach((v, i) => {
       const lo = p.lo + i * p.step, a = y(lo + p.step), b = y(lo);
       if (a == null || b == null) return;
-      g.fillStyle = lo >= p.val && lo < p.vah ? 'rgba(41,98,255,.30)' : 'rgba(120,123,134,.22)';
+      g.fillStyle = !old && lo >= p.val && lo < p.vah ? 'rgba(41,98,255,.32)' : `rgba(120,123,134,${old ? 0.14 : 0.22})`;
       g.fillRect(x, a, v / max * width, Math.max(1, b - a - 1));
     });
   }
@@ -313,7 +312,7 @@ const MainChart = (() => {
       const x = from == null ? (tf === '1s' && !next ? 0 : null) : Math.max(0, from);
       if (x == null) return;
       const room = (to ?? plotW) - x, width = Math.max(plotW * 0.12, Math.min(plotW * 0.2, room * 0.45));
-      drawProfile(g, plotW, plotH, s.profile, x, next ? Math.min(width, Math.max(2, room)) : width, y);
+      drawProfile(g, plotW, plotH, s.profile, x, next ? Math.min(width, Math.max(2, room)) : width, y, !!next);
       if (from != null && from > 0) {
         g.strokeStyle = 'rgba(178,181,190,.5)'; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(from, 0); g.lineTo(from, plotH); g.stroke(); g.setLineDash([]);
         label(g, `NY day ${sessionName(s)}${s.partial ? ' (part)' : ''}`, from + 4, plotH - (mode === 'flow' ? 62 : 6), '#b2b5be', 'left', true);
@@ -328,6 +327,10 @@ const MainChart = (() => {
     const cs = r ? candles.slice(Math.max(0, Math.floor(r.from)), Math.max(1, Math.ceil(r.to) + 1)) : candles.slice(-120);
     return cs.length ? Calc.profile(cs, 70) : null;
   }
+
+  // In the first hour of a new trading day there is too little volume for today's levels to mean much
+  const forming = () => { const l = candles.length && sessionList(); return !!l && Date.now() + clockSkew - l.at(-1).start < 3600000; };
+  const todayLevels = () => forming() ? null : visibleProfile();
 
   // profile, heatmap, liquidation zones and trade bubbles, drawn over the price pane
   function overlay() {
@@ -349,7 +352,11 @@ const MainChart = (() => {
       for (const [k, v] of bins) bar(k * step, (k + 1) * step, 0, plotW, `rgba(240,185,11,${0.45 * (v / max) ** 1.5})`);
     }
     if (on.profile) {
-      const list = sessionList();
+      const list = sessionList(), now = todayLevels();
+      if (now) {
+        const from = list ? Math.max(0, chart.timeScale().timeToCoordinate(local(candles[candleIndex(list.at(-1).start - 1) + 1]?.t ?? candles[0].t)) ?? 0) : 0;
+        bar(now.val, now.vah, from, plotW - from, 'rgba(41,98,255,.09)');
+      }
       if (list) sessionProfiles(g, plotW, plotH, list, y);
       else { const p = visibleProfile(); if (p) drawProfile(g, plotW, plotH, p, 0, plotW * (mode === 'flow' ? 0.16 : 0.2), y); }
     }
@@ -422,7 +429,7 @@ const MainChart = (() => {
 
   function orderBlocks(g, plotW, y) {
     const cs = candles.slice(-500);
-    for (const b of Calc.orderBlocks(cs)) {
+    for (const b of Calc.orderBlocks(cs, 1)) {
       const x = Math.max(0, chart.timeScale().timeToCoordinate(local(b.t)) ?? 0), top = y(b.hi), bottom = y(b.lo);
       if (top == null || bottom == null || x >= plotW) continue;
       const rgb = b.bull ? '8,153,129' : '242,54,69';
@@ -633,8 +640,17 @@ const MainChart = (() => {
   }
 
   function profileText() {
-    const p = on.profile && visibleProfile(), list = p && sessionList();
-    return p ? `${list ? `<br>Profile of the day from ${sessionName(list.at(-1))}${list.at(-1).partial ? ' (part)' : ''}:` : ''} <span style="color:#ff7b72">POC ${fp(p.poc)}</span> <span style="color:#6f9bff">VAH ${fp(p.vah)} VAL ${fp(p.val)}</span>` : '';
+    const row = (name, p, colors) => `<br><b>${name}</b> ${[['VAH', p.vah, colors[0]], ['POC', p.poc, colors[1]], ['VAL', p.val, colors[0]]]
+      .map(([k, v, c]) => `<span style="color:${c};white-space:nowrap">${k} ${fp(v)}</span>`).join(' · ')}`;
+    const p = on.profile && visibleProfile(), y = on.prior && priorProfile(), list = p && sessionList();
+    let out = '';
+    if (p) out = forming() ? '<br><b>Today</b> <span style="color:#f0b90b">new day, levels ready after 1 hour</span>'
+      : row(list ? `Today${list.at(-1).partial ? ' (part)' : ''}` : 'On screen', p, ['#6f9bff', '#ff8c42']);
+    if (y) out += row('Yesterday', y, ['#aab0bd', '#aab0bd']);
+    // one plain sentence: where is price against the levels to watch?
+    const ref = p && !forming() ? p : y, price = candles.at(-1).c;
+    if (ref) out += `<br>Price is <b>${price > ref.vah ? 'ABOVE' : price < ref.val ? 'BELOW' : 'INSIDE'}</b> ${ref === y ? 'yesterday’s' : 'today’s'} value area`;
+    return out;
   }
 
   // shows at a glance which live feeds are actually arriving
@@ -714,7 +730,7 @@ const MainChart = (() => {
     if (mode === 'flow') loadSmall();
     priceLines(); markLiquidations(); legend(); overlay();
   }
-  return { draw, beep, levels: () => candles.length ? alertLevels() : [], profile: () => chart && candles.length ? visibleProfile() : null };
+  return { draw, beep, forming, yesterday: () => candles.length ? priorProfile() : null, levels: () => candles.length ? alertLevels() : [], profile: () => chart && candles.length ? todayLevels() : null };
 })();
 function drawChart() { MainChart.draw(); }
 

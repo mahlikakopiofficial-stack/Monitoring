@@ -405,10 +405,11 @@ function drawChecks() {
   if (candles.length) {
     const c = candles[candles.length - 1].c, { v, partial } = vwapNow().at(-1);
     // the same volume profile as the one drawn on the chart, so the two never disagree
-    const p = MainChart.profile() || Calc.profile(candles.slice(-120), 70);
+    // the same levels as the chart; early in a new day that is yesterday's
+    const young = MainChart.forming(), p = young ? MainChart.yesterday() : MainChart.profile() || Calc.profile(candles.slice(-120), 70);
     if (partial) add('Price vs VWAP', null, 'Not enough history');
     else add('Price vs VWAP', c >= v, `${c >= v ? 'Above' : 'Below'} ${((c / v - 1) * 100).toFixed(2)}%`);
-    add('Volume profile', c > p.vah ? true : c < p.val ? false : null, c > p.vah ? 'Above value area' : c < p.val ? 'Below value area' : 'Inside value area');
+    if (p) add(young ? 'Yesterday’s value area' : 'Value area', c > p.vah ? true : c < p.val ? false : null, c > p.vah ? 'Above' : c < p.val ? 'Below' : 'Inside');
   }
   const f = flowSum(300);
   if (f.share != null) {

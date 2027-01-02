@@ -103,3 +103,7 @@ Big trades are saved in this browser, so they come back after a refresh. Trades 
 On the **Chart** tab, under the chart. Choose Long or Short, then enter a stop and a target (entry uses the live price if left empty). Each question shows **Agrees**, **Against** or **Neutral**. **Warning signs** lists absorption, divergence, liquidation spikes and sharp BTC moves. Absorption and divergence use only trades recorded while the page was open (divergence needs about 20 minutes).
 
 **Save to journal** stores the readings with the trade. In **Journal**, type the exit price and tap **Close** on the trade. After closed trades, a table shows how often you won when each question agreed or was against.
+
+## Reading the levels
+
+**Blue solid lines** are today's VAH (top of the value area) and VAL (bottom); the **orange** line is POC, the most traded price. **Grey dashed lines** (Y-VAH, Y-POC, Y-VAL) are yesterday's. In the first hour of a new trading day today's levels are hidden, because too little has traded.

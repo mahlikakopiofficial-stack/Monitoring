@@ -76,3 +76,7 @@ aside{border-left:1px solid #2a2e39;height:calc(100vh - 210px);min-height:460px;
 #toast{position:absolute;z-index:6;left:50%;bottom:44px;transform:translateX(-50%);width:max-content;max-width:92%;background:#f0b90b;color:#111;border-radius:8px;padding:8px 12px;font-size:13px;cursor:pointer;box-shadow:0 4px 16px #0009}#toast div+div{margin-top:4px}
 #tcSide{display:flex;gap:2px}#p-check input[type=number]{width:120px}#tcNote{flex:1;min-width:180px}#tcRows td{vertical-align:top}#tcRows tr.yes td:nth-child(2){color:var(--up)}#tcRows tr.no td:nth-child(2){color:var(--down)}#tcRows tr.mid td:nth-child(2){color:var(--dim)}#tcWarn{list-style:none;padding:0;margin:0 0 10px}#tcWarn li{border-left:4px solid var(--dim);padding:3px 8px;margin-bottom:4px}#tcWarn li.up{border-left-color:var(--up)}#tcWarn li.down{border-left-color:var(--down)}
 @media(max-width:700px){#p-check input[type=number]{width:110px}#tcRows td{padding:5px 3px;font-size:13px}}
+/* easy to read: a solid box behind the chart text, and everything visible on a phone */
+#legend{background:rgba(19,23,34,.82);border-radius:6px;padding:3px 8px;left:4px}
+@media(max-width:700px){#checks{display:grid;grid-template-columns:1fr 1fr;overflow:visible}#checks .check{display:block;min-width:0}
+.bar{gap:5px;padding:5px 6px}.bar button,.bar summary,.bar select{padding:5px 8px;font-size:13px}.bar #zoomIn,.bar #zoomOut{min-width:34px}#feeds{gap:8px;font-size:10px}}
