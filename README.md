@@ -93,3 +93,7 @@ VWAP, the volume profile, key levels and CVD restart together when the trading d
 **Yday POC, VAH and VAL** are the volume profile of the previous trading day.
 
 Tap **Alerts** to switch on a sound and a banner when the price reaches VWAP, today's or yesterday's POC, VAH or VAL, an order block, or a wall that has stood for 30 seconds. A level stays quiet for 5 minutes after it rings. Alerts work only while the page is open and in front; on iPhone the silent switch may mute the sound.
+
+## Trade bubbles after a refresh
+
+Big trades are saved in this browser, so they come back after a refresh. Trades of $50k and larger are kept first when space runs low. Trades made while the page is closed cannot be recovered, apart from the last few that Bybit still returns (1000 trades). Laptop and phone each keep their own record.

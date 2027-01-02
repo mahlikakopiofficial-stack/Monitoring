@@ -3,7 +3,7 @@ const MainChart = (() => {
   const L = window.LightweightCharts;
   const OPTIONS = [
     ['vwap', 'VWAP', 1], ['bands', 'VWAP bands', 0], ['ema', 'EMA 20 / 50', 0], ['ema200', 'EMA 200', 0], ['bb', 'Bollinger 20, 2', 0],
-    ['vol', 'Volume', 1], ['profile', 'Volume profile', 1], ['walls', 'Order book walls', 0], ['bubbles', 'Big trades (bubbles)', 0],
+    ['vol', 'Volume', 1], ['profile', 'Volume profile', 1], ['walls', 'Order book walls', 0], ['bubbles', 'Big trades (bubbles)', 1],
     ['heat', 'Liquidity heatmap', 0], ['liqs', 'Real liquidations', 0], ['zones', 'Liquidation zones (estimate)', 0], ['levels', 'Key levels', 0],
     ['ob', 'Order blocks', 1], ['prior', 'Previous day POC / VAH / VAL', 1], ['inst', 'Large and block trades', 1],
     ['rsi', 'RSI 14', 0], ['macd', 'MACD', 0], ['delta', 'Delta + CVD (live)', 0]
@@ -14,6 +14,8 @@ const MainChart = (() => {
   const loadOn = () => {
     on = Object.fromEntries(OPTIONS.map(o => [o[0], mode === 'flow' ? FLOW_ON.includes(o[0]) : !!o[2]]));
     try { Object.assign(on, JSON.parse(store('layers-' + mode) || '{}')); } catch {}
+    // bubbles used to be off in the Chart view: switch them on once, after that your choice is kept
+    if (!store('bubbles-' + mode)) { on.bubbles = true; store('bubbles-' + mode, '1'); store('layers-' + mode, JSON.stringify(on)); }
   };
   let chart, candle, series = {}, lines = [], lineKey = '', markers, dataKey = '', builtKey = '', hover = null;
   const el = id => document.getElementById(id);

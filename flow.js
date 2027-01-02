@@ -28,7 +28,7 @@ const FlowData = (() => {
     const mine = d;
     key = market; queue = [];
     let timer;
-    const slow = new Promise((ok, no) => timer = setTimeout(no, 4000));
+    const slow = new Promise((ok, no) => timer = setTimeout(no, 15000));
     return Promise.race([table('readonly').then(t => request(t.get(market))), slow])
       .then(s => { if (mine !== d) return; if (s) merge(s); saving = true; })
       .catch(() => { if (mine === d) key = null; })      // unreadable: never overwrite what is stored
@@ -84,11 +84,15 @@ const FlowData = (() => {
       o.usd += usd; o.qty += x.v; orders.set(key, o);
     }
     for (const o of orders.values()) if (o.usd >= 1000) d.big.push({ t: o.t, p: o.usd / o.qty, usd: o.usd, buy: o.buy, block: o.block });
-    if (d.big.length > 30000) {                 // make room by forgetting small orders first
-      let drop = 10000;
-      d.big = d.big.filter(o => !(drop > 0 && o.usd < 100000 && !o.block && drop--));
-      if (d.big.length > 30000) d.big.splice(0, 10000);
+    if (d.big.length > 40000) trim();
+  }
+  // make room by forgetting the smallest orders first, so $50k and larger stay on the chart
+  function trim() {
+    for (const floor of [1e4, 5e4]) {
+      let drop = d.big.length - 30000;
+      if (drop > 0) d.big = d.big.filter(o => !(drop > 0 && o.usd < floor && !o.block && drop--));
     }
+    if (d.big.length > 30000) d.big.splice(0, d.big.length - 30000);
   }
   return {
     reset, open, save,
